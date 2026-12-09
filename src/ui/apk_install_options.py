@@ -9,6 +9,8 @@ toggle. Closing it returns the chosen switches as a dict, or None on cancel.
 import tkinter as tk
 from tkinter import ttk
 
+from .dpi import setup_window_dpi
+
 
 class APKInstallOptionsDialog(tk.Toplevel):
     def __init__(self, parent, device_id: str, entries, big_note: str = ''):
@@ -19,6 +21,7 @@ class APKInstallOptionsDialog(tk.Toplevel):
             big_note: extra note about split bundles or large files
         """
         super().__init__(parent)
+        self.withdraw()
         self.title("Confirm Installation")
         self.resizable(False, False)
         self.transient(parent)
@@ -72,6 +75,8 @@ class APKInstallOptionsDialog(tk.Toplevel):
             ttk.Label(frame, text=big_note, wraplength=500, justify='left',
                       font=('', 9)).pack(anchor='w', pady=(10, 0))
 
+        setup_window_dpi(self, parent=parent)
+        self.deiconify()
         self.grab_set()
         self.bind('<Escape>', lambda event: self.destroy())
         install_btn.focus_set()

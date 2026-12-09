@@ -8,6 +8,7 @@ from core import DeviceManager
 from .about_dialog import AboutDialog
 from .preferences_dialog import PreferencesDialog
 from .scrcpy_settings_dialog import ScrcpySettingsDialog
+from .theme import THEME, style_menu_widget
 
 
 class _MenuMixin:
@@ -24,18 +25,44 @@ class _MenuMixin:
             self.file_view_mode_var = tk.StringVar(
                 value=self.config.get('file_manager', 'view_mode', 'list'))
 
-        menubar = tk.Menu(self.root)
-        self.root.config(menu=menubar)
-        
-        file_menu = tk.Menu(menubar, tearoff=0)
-        menubar.add_cascade(label="File", menu=file_menu)
+        menubar_bar = tk.Frame(self.root, bg=THEME['menubar_bg'])
+        menubar_bar.pack(side=tk.TOP, fill=tk.X)
+        tk.Frame(self.root, height=1, bg=THEME['border']).pack(side=tk.TOP, fill=tk.X)
+
+        def _new_menu(parent):
+            menu = tk.Menu(parent, tearoff=0)
+            style_menu_widget(menu)
+            return menu
+
+        def _add_menubar_menu(label):
+            btn = tk.Menubutton(
+                menubar_bar,
+                text=label,
+                direction='below',
+                indicatoron=False,
+                relief=tk.FLAT,
+                borderwidth=0,
+                highlightthickness=0,
+                background=THEME['menubar_bg'],
+                foreground=THEME['fg'],
+                activebackground=THEME['surface_alt'],
+                activeforeground=THEME['selection_fg'],
+                font=('Segoe UI', 9),
+                padx=10,
+                pady=4,
+            )
+            menu = _new_menu(btn)
+            btn.config(menu=menu)
+            btn.pack(side=tk.LEFT)
+            return menu
+
+        file_menu = _add_menubar_menu("File")
         file_menu.add_command(label="Preferences", command=self._show_preferences)
         file_menu.add_separator()
         file_menu.add_command(label="Exit", command=self._on_closing)
-        
-        device_menu = tk.Menu(menubar, tearoff=0)
+
+        device_menu = _add_menubar_menu("Device")
         self.device_menu = device_menu
-        menubar.add_cascade(label="Device", menu=device_menu)
         device_menu.add_command(label="Refresh Devices", command=self._refresh_devices)
         device_menu.add_separator()
         device_menu.add_command(label="Start Mirroring", command=self._toggle_mirroring)
@@ -74,8 +101,7 @@ class _MenuMixin:
         device_menu.add_command(label="Collect Bug Report...", command=self._collect_bugreport)
         device_menu.add_command(label="Crash & ANR Browser...", command=self._show_dropbox_browser)
 
-        tools_menu = tk.Menu(menubar, tearoff=0)
-        menubar.add_cascade(label="Tools", menu=tools_menu)
+        tools_menu = _add_menubar_menu("Tools")
         tools_menu.add_command(label="Take Screenshot", command=self._take_screenshot)
         tools_menu.add_command(label="Record Screen...", command=self._record_screen)
         tools_menu.add_separator()
@@ -84,28 +110,34 @@ class _MenuMixin:
         tools_menu.add_command(label="Macros...", command=self._show_macro_dialog)
         tools_menu.add_command(label="Toggle Macro Recording", command=self._toggle_macro_recording)
 
-        view_menu = tk.Menu(menubar, tearoff=0)
-        menubar.add_cascade(label="View", menu=view_menu)
+        view_menu = _add_menubar_menu("View")
 
-        apps_view_menu = tk.Menu(view_menu, tearoff=0)
+        apps_view_menu = _new_menu(view_menu)
         view_menu.add_cascade(label="Applications", menu=apps_view_menu)
         apps_view_menu.add_radiobutton(label="Grid View", variable=self.app_view_mode_var,
                                        value="grid", command=self._switch_app_view_mode)
         apps_view_menu.add_radiobutton(label="List View", variable=self.app_view_mode_var,
                                        value="list", command=self._switch_app_view_mode)
 
-        files_view_menu = tk.Menu(view_menu, tearoff=0)
+        files_view_menu = _new_menu(view_menu)
         view_menu.add_cascade(label="Files", menu=files_view_menu)
         files_view_menu.add_radiobutton(label="Grid View", variable=self.file_view_mode_var,
                                         value="grid", command=self._switch_file_view_mode)
         files_view_menu.add_radiobutton(label="List View", variable=self.file_view_mode_var,
                                         value="list", command=self._switch_file_view_mode)
 
-        help_menu = tk.Menu(menubar, tearoff=0)
-        menubar.add_cascade(label="Help", menu=help_menu)
+        help_menu = _add_menubar_menu("Help")
         help_menu.add_command(label="Command Palette (Ctrl+K)",
                               command=self._show_command_palette)
         help_menu.add_command(label="About", command=self._show_about)
+
+        self._menubar_menus = [
+            ("File", file_menu),
+            ("Device", device_menu),
+            ("Tools", tools_menu),
+            ("View", view_menu),
+            ("Help", help_menu),
+        ]
 
         def _open_palette(event):
             self._show_command_palette()

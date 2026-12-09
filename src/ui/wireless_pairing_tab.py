@@ -3,6 +3,7 @@
 import threading
 import tkinter as tk
 from tkinter import ttk, messagebox
+from .theme import THEME
 
 
 class WirelessPairingMixin:
@@ -85,7 +86,7 @@ class WirelessPairingMixin:
                 "* Connect Port is shown on the main Wireless Debugging screen (leave blank if same)."
             ),
             font=('Arial', 8, 'italic'),
-            foreground='#666666',
+            foreground=THEME['fg_muted'],
             wraplength=520
         )
         help_note.pack(anchor='w', pady=(4, 0))
@@ -147,7 +148,7 @@ class WirelessPairingMixin:
             self.tab3_pair_btn.config(state='disabled')
             self.tab3_status_label.config(
                 text=f"Pairing with {ip}:{pair_port} using code {code}...",
-                foreground='#1976d2'
+                foreground=THEME['info']
             )
         except (tk.TclError, RuntimeError):
             pass
@@ -163,7 +164,7 @@ class WirelessPairingMixin:
                     try:
                         self.tab3_status_label.config(
                             text=f"✓ Paired! Connecting to {ip}:{connect_port}...",
-                            foreground='#1976d2'
+                            foreground=THEME['info']
                         )
                     except (tk.TclError, RuntimeError):
                         pass
@@ -179,7 +180,7 @@ class WirelessPairingMixin:
                     try:
                         self.tab3_status_label.config(
                             text=f"✓ Paired & Connected to {ip}:{connect_port}!",
-                            foreground='#2e7d32'
+                            foreground=THEME['success']
                         )
                         self.tab3_pair_btn.config(state='normal')
                         if self.on_connected_callback:
@@ -197,7 +198,7 @@ class WirelessPairingMixin:
                         return
                     try:
                         self.tab3_pair_btn.config(state='normal')
-                        self.tab3_status_label.config(text="Pairing or connection failed.", foreground='#d32f2f')
+                        self.tab3_status_label.config(text="Pairing or connection failed.", foreground=THEME['error'])
                         messagebox.showerror(
                             "Pairing Error",
                             f"Failed to pair or connect with {ip}:\n\n{err_msg}\n\n"

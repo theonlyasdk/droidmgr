@@ -5,6 +5,7 @@ from tkinter import ttk, messagebox
 import threading
 from typing import Optional, Callable
 from .dpi import setup_window_dpi
+from .theme import THEME
 
 
 class LLMReportProgressDialog(tk.Toplevel):
@@ -147,7 +148,7 @@ class LLMReportDialog(tk.Toplevel):
     def _copy_report(self):
         self.clipboard_clear()
         self.clipboard_append(self.report_text)
-        self.status_label.config(text="Report has been copied to clipboard!", foreground="green")
+        self.status_label.config(text="Report has been copied to clipboard!", foreground=THEME['success'])
         self.copy_btn.config(text="Copied!")
         self.after(2000, self._reset_copy_btn)
 

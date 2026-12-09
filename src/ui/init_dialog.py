@@ -9,6 +9,7 @@ import queue
 
 from core import DependencyManager
 from .dpi import enable_dpi_awareness, setup_window_dpi
+from .theme import THEME
 
 
 class InitDialog:
@@ -22,6 +23,7 @@ class InitDialog:
         """
         enable_dpi_awareness()
         self.dialog = tk.Toplevel() if parent else tk.Tk()
+        self.dialog.withdraw()
         self.dialog.title("droidmgr - Initializing Dependencies")
         setup_window_dpi(self.dialog, base_width=500, base_height=400, min_width=450, min_height=400, parent=parent)
         
@@ -37,6 +39,7 @@ class InitDialog:
         self._process_queue()
         
         self._create_widgets()
+        self.dialog.deiconify()
     
     def _process_queue(self):
         try:
@@ -102,28 +105,28 @@ class InitDialog:
         # Check ADB synchronously
         try:
             self.adb_path = self.dep_manager.get_adb_path()
-            self._update_adb_status("✓ Found", "green")
+            self._update_adb_status("✓ Found", THEME['success'])
             self.adb_progress.configure(value=100)
         except RuntimeError:
             self.adb_needs_download = True
-            self._update_adb_status("✗ Not found", "orange")
+            self._update_adb_status("✗ Not found", THEME['warning'])
         
         # Check scrcpy synchronously
         try:
             self.scrcpy_path = self.dep_manager.get_scrcpy_path()
-            self._update_scrcpy_status("✓ Found", "green")
+            self._update_scrcpy_status("✓ Found", THEME['success'])
             self.scrcpy_progress.configure(value=100)
         except RuntimeError:
             self.scrcpy_needs_download = True
-            self._update_scrcpy_status("✗ Not found", "orange")
+            self._update_scrcpy_status("✗ Not found", THEME['warning'])
         
         # Ask user for permission to download
         self.dialog.after(100, self._ask_download_permission)
     
-    def _update_adb_status(self, text, color="black"):
+    def _update_adb_status(self, text, color=THEME['fg']):
         self.adb_status_label.config(text=text, fg=color)
     
-    def _update_scrcpy_status(self, text, color="black"):
+    def _update_scrcpy_status(self, text, color=THEME['fg']):
         self.scrcpy_status_label.config(text=text, fg=color)
     
     def _ask_download_permission(self):

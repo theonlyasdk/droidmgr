@@ -18,54 +18,173 @@ from .main_utils import (_is_clear_denied, _CLEAR_DENIED_MESSAGE,
     _looks_like_system_package)
 
 
-def _extract_apk_container(container: Path, scratch: Path):
-    """Pull the .apk members of an .xapk/.apks bundle out to scratch.
+_APK_EXTENSIONS = ('.apk',)
+_BUNDLE_EXTENSIONS = ('.xapk', '.apks', '.apkm')
 
-    The base APK is written first, so the resulting list is ready to hand to
-    `install-multiple` in the required order.
+
+def _apk_manifest_meta(apk_path: Path) -> Dict[str, str]:
+    """Read (package, split) from an APK manifest without signature parsing."""
+    try:
+        from core.apk_inspect import inspect_apk_manifest
+        return inspect_apk_manifest(str(apk_path))
+    except Exception:
+        return {'package': '', 'split': ''}
+
+
+def _expand_apk_inputs(paths) -> List[Path]:
+    """Expand any dropped directories into their APK and bundle files."""
+    expanded: List[Path] = []
+    seen = set()
+    allowed = _APK_EXTENSIONS + _BUNDLE_EXTENSIONS
+    for raw in paths:
+        path = Path(raw)
+        if path.is_dir():
+            children = sorted(
+                (p for p in path.rglob('*')
+                 if p.is_file() and p.suffix.lower() in allowed),
+                key=lambda p: str(p).lower(),
+            )
+            for child in children:
+                key = str(child.resolve()) if child.exists() else str(child)
+                if key not in seen:
+                    seen.add(key)
+                    expanded.append(child)
+        else:
+            key = str(path.resolve()) if path.exists() else str(path)
+            if key not in seen:
+                seen.add(key)
+                expanded.append(path)
+    return expanded
+
+
+def _extract_apk_container(container: Path, scratch: Path):
+    """Pull the .apk members of an .xapk/.apks/.apkm bundle out to scratch.
+
+    The base APK (detected via manifest `split == ''` with `base.apk` fallback)
+    is ordered first so the list can be handed directly to `install-multiple`.
     """
     with zipfile.ZipFile(container) as bundle:
         names = [name for name in bundle.namelist()
                  if name.lower().endswith('.apk')]
         if not names:
             raise ValueError("The bundle contains no .apk files.")
-        ordered = sorted(names, key=lambda name: (
-            0 if Path(name).name.lower() == 'base.apk' else 1, name.lower()))
-        members = []
-        for name in ordered:
-            target = scratch / Path(name).name
+        extracted = []
+        used_names = set()
+        for index, name in enumerate(names):
+            stem_name = Path(name).name
+            out_name = stem_name if stem_name not in used_names else f"{index}_{stem_name}"
+            used_names.add(out_name)
+            target = scratch / out_name
             with bundle.open(name) as source, open(target, 'wb') as sink:
                 shutil.copyfileobj(source, sink)
-            members.append(target)
-        return members
+            meta = _apk_manifest_meta(target)
+            is_split = bool(meta.get('split')) or stem_name.lower().startswith('split_')
+            is_base_name = stem_name.lower() == 'base.apk'
+            sort_key = (
+                0 if not is_split else 1,
+                0 if is_base_name else 1,
+                out_name.lower(),
+            )
+            extracted.append((sort_key, target))
+        extracted.sort(key=lambda entry: entry[0])
+        return [target for _, target in extracted]
 
 
 def _group_plain_apks(plain):
     """Chunk plain APKs into install sets plus singles.
 
-    A dropped base.apk next to split_*.apk files is one app: the group is
-    installed together with `install-multiple`. Everything else installs on
-    its own, exactly as before.
+    Returns a list of `(paths, is_set, partial_package)` tuples:
+    - APKs in the same directory sharing a `package` name with a base APK plus
+      one or more split APKs (detected via manifest `split` attribute or
+      `base.apk` + `split_*.apk` naming) are grouped into one `install-multiple`
+      set with the base APK first.
+    - Split APKs sharing a `package` without a base APK are grouped with
+      `partial_package=package` so `install-multiple -p` can update an
+      already-installed app.
+    - Everything else installs individually, preserving selection order.
     """
-    lower = {path: path.name.lower() for path in plain}
-    splits = [path for path in plain if lower[path].startswith('split_')]
-    if any(name == 'base.apk' for name in lower.values()) and splits:
-        ordered = sorted(plain, key=lambda path: (
-            0 if lower[path] == 'base.apk' else 1, lower[path]))
-        return [(ordered, True)]
-    return [([path], False) for path in plain]
+    meta_map = {path: _apk_manifest_meta(path) for path in plain}
+    by_dir = {}
+    for path in plain:
+        by_dir.setdefault(path.parent, []).append(path)
+
+    groups = []
+    for paths in by_dir.values():
+        by_pkg = {}
+        no_pkg = []
+        for path in paths:
+            pkg = meta_map[path].get('package') or ''
+            if pkg:
+                by_pkg.setdefault(pkg, []).append(path)
+            else:
+                no_pkg.append(path)
+
+        # Preserve order of first appearance within the directory.
+        handled = set()
+        for path in paths:
+            if path in handled:
+                continue
+            pkg = meta_map[path].get('package') or ''
+            if not pkg:
+                continue
+            pkg_paths = by_pkg[pkg]
+            if len(pkg_paths) == 1:
+                split_name = meta_map[path].get('split') or ''
+                if split_name:
+                    groups.append(([path], True, pkg))
+                else:
+                    groups.append(([path], False, None))
+                handled.add(path)
+                continue
+
+            bases = [p for p in pkg_paths if not (meta_map[p].get('split') or '')]
+            splits = [p for p in pkg_paths if (meta_map[p].get('split') or '')]
+            if bases and splits:
+                bases_sorted = sorted(bases, key=lambda p: (
+                    0 if p.name.lower() == 'base.apk' else 1, p.name.lower()))
+                splits_sorted = sorted(splits, key=lambda p: p.name.lower())
+                if len(bases_sorted) == 1:
+                    ordered = bases_sorted + splits_sorted
+                    groups.append((ordered, True, None))
+                else:
+                    # Multiple base APKs of same package: attach splits to first base,
+                    # install extra bases individually.
+                    groups.append(([bases_sorted[0]] + splits_sorted, True, None))
+                    for extra in bases_sorted[1:]:
+                        groups.append(([extra], False, None))
+                handled.update(pkg_paths)
+            elif splits and not bases:
+                splits_sorted = sorted(splits, key=lambda p: p.name.lower())
+                groups.append((splits_sorted, True, pkg))
+                handled.update(pkg_paths)
+            else:
+                # Multiple standalone base APKs of the same package (e.g. versions).
+                for p in pkg_paths:
+                    groups.append(([p], False, None))
+                    handled.add(p)
+
+        # Fallback filename heuristic when manifest package could not be parsed.
+        if no_pkg:
+            lower = {p: p.name.lower() for p in no_pkg}
+            f_base = [p for p in no_pkg if lower[p] == 'base.apk']
+            f_splits = [p for p in no_pkg if lower[p].startswith('split_')]
+            if f_base and f_splits:
+                split_set = sorted(f_base + f_splits, key=lambda p: (
+                    0 if lower[p] == 'base.apk' else 1, lower[p]))
+                groups.append((split_set, True, None))
+                grouped = set(split_set)
+                for p in no_pkg:
+                    if p not in grouped:
+                        groups.append(([p], False, None))
+            else:
+                for p in no_pkg:
+                    groups.append(([p], False, None))
+    return groups
 
 
 def _apk_package_name(apk_path: Path) -> str:
     """The package an APK declares, read offline; '' when it cannot be read."""
-    try:
-        from core.apk_inspect import inspect_apk
-    except Exception:
-        return ''
-    try:
-        return inspect_apk(str(apk_path)).get('package') or ''
-    except Exception:
-        return ''
+    return _apk_manifest_meta(apk_path).get('package', '')
 
 
 def _grant_all_note(watcher, device_id: str, apk_path: Path) -> str:
@@ -350,27 +469,27 @@ class _AppActionsMixin:
         return True
 
     def _install_apk(self):
-        """Ask for APK files or an APK bundle and install them."""
+        """Ask for APK files, split APKs, or APK bundles and install them."""
         if not self._require_device():
             return
 
-        apk_path = filedialog.askopenfilename(
-            title="Select APK file or bundle",
-            filetypes=[("APK files", "*.apk *.xapk *.apks"),
+        apk_paths = filedialog.askopenfilenames(
+            title="Select APK file(s), split APKs, or bundle(s)",
+            filetypes=[("APK files", "*.apk *.xapk *.apks *.apkm"),
                        ("All files", "*.*")]
         )
 
-        if apk_path:
-            self._install_apk_paths([apk_path])
+        if apk_paths:
+            self._install_apk_paths(list(apk_paths))
 
     def _install_apk_paths(self, paths):
-        """Install APKs from the picker or a drop; bundles are opened first.
+        """Install APKs from the picker or a drop; bundles and split sets are grouped.
 
-        Plain files install one by one, as before. An .xapk/.apks bundle, or
-        a base.apk dropped beside its split_*.apk files, is installed as one
-        set through `install-multiple`. Every gate waits for a click in a
-        dialog: the options-and-confirm window, one indeterminate progress
-        window, then the outcome with a copyable report.
+        Standalone files install via `adb install`. An .xapk/.apks/.apkm
+        bundle, or split APKs sharing a package, are installed together through
+        `adb install-multiple`. Every gate waits for a click in a dialog: the
+        options-and-confirm window, the per-item progress queue window, then
+        the outcome with a copyable report.
         """
         if not self._require_device():
             return
@@ -379,17 +498,19 @@ class _AppActionsMixin:
             self._show_warning(
                 "An APK installation is already running. Please wait for it to finish.")
             return
-
-        raw = [Path(p) for p in paths]
-        plain = [path for path in raw if path.suffix.lower() == '.apk']
-        containers = [path for path in raw
-                      if path.suffix.lower() in ('.xapk', '.apks')]
-        if not plain and not containers:
-            self._show_error("No APKs",
-                             "None of the selected files are .apk, .xapk or .apks files.")
+        if self.root.grab_current() is not None:
             return
 
-        for path in plain:
+        raw = _expand_apk_inputs(paths)
+        plain = [path for path in raw if path.suffix.lower() in _APK_EXTENSIONS]
+        containers = [path for path in raw
+                      if path.suffix.lower() in _BUNDLE_EXTENSIONS]
+        if not plain and not containers:
+            self._show_error("No APKs",
+                             "None of the selected files are .apk, .xapk, .apks or .apkm files.")
+            return
+
+        for path in plain + containers:
             if not path.exists() or not path.is_file():
                 self._show_error("Invalid File",
                                  f"This file does not exist or is invalid:\n{path}")
@@ -400,9 +521,11 @@ class _AppActionsMixin:
         try:
             if scratch is not None:
                 scratch_path = Path(scratch.name)
-                for container in containers:
+                for index, container in enumerate(containers):
+                    bundle_dir = scratch_path / f"bundle_{index}"
+                    bundle_dir.mkdir(parents=True, exist_ok=True)
                     try:
-                        members = _extract_apk_container(container, scratch_path)
+                        members = _extract_apk_container(container, bundle_dir)
                     except Exception as e:
                         raise ValueError(f"'{container.name}' could not be "
                                          f"opened as an APK bundle:\n{e}")
@@ -413,6 +536,7 @@ class _AppActionsMixin:
                         'label': f"{container.name} ({len(members)} APKs)",
                         'paths': members,
                         'is_set': True,
+                        'partial_package': None,
                         'size_mb': total_mb,
                     })
         except Exception as e:
@@ -421,14 +545,20 @@ class _AppActionsMixin:
             self._show_error("Bad APK Bundle", str(e))
             return
 
-        for group_paths, is_set in _group_plain_apks(plain):
+        for group_paths, is_set, partial_package in _group_plain_apks(plain):
             total_mb = sum(path.stat().st_size for path in group_paths) / (1024 * 1024)
-            label = (f"{group_paths[0].name} (+{len(group_paths) - 1} splits)"
-                     if is_set else group_paths[0].name)
+            if partial_package:
+                label = (f"{partial_package} ({len(group_paths)} split"
+                         f"{'s' if len(group_paths) != 1 else ''})")
+            elif is_set:
+                label = f"{group_paths[0].name} (+{len(group_paths) - 1} splits)"
+            else:
+                label = group_paths[0].name
             install_sets.append({
                 'label': label,
                 'paths': group_paths,
                 'is_set': is_set,
+                'partial_package': partial_package,
                 'size_mb': total_mb,
             })
 
@@ -448,10 +578,11 @@ class _AppActionsMixin:
                 scratch.cleanup()
             return
 
-        label = install_sets[0]['label'] if len(install_sets) == 1 \
+        summary_label = install_sets[0]['label'] if len(install_sets) == 1 \
             else f"{len(install_sets)} install set(s)"
         total_mb = sum(item['size_mb'] for item in install_sets)
-        progress_dialog = APKInstallProgressDialog(self.root, label, total_mb)
+        progress_dialog = APKInstallProgressDialog(
+            self.root, summary_label, total_mb, items=entries)
         device_id = self.selected_device
         self._apk_install_active = True
         self._apk_install_scratch = scratch
@@ -460,27 +591,35 @@ class _AppActionsMixin:
         def task():
             installed, failures, notes = [], [], []
             started = time.monotonic()
-            for item in install_sets:
-                label = item['label']
+            total_count = len(install_sets)
+            for idx, item in enumerate(install_sets):
+                item_label = item['label']
+                self.root.after(0, lambda i=idx, lbl=item_label: (
+                    progress_dialog.set_item_state(i, 'installing'),
+                    self._set_status(f"Installing ({i + 1}/{total_count}): {lbl}..."),
+                ))
                 try:
                     if item['is_set']:
                         self.device_manager.adb.install_apk_set(
-                            device_id, [str(path) for path in item['paths']], options)
+                            device_id, [str(path) for path in item['paths']],
+                            options, partial_package=item.get('partial_package'))
                     else:
                         self.device_manager.adb.install_apk(
                             device_id, str(item['paths'][0]), options)
-                    installed.append(label)
+                    installed.append(item_label)
+                    self.root.after(0, lambda i=idx: progress_dialog.set_item_state(i, 'installed'))
 
                     if grant_all:
                         notes.append(_grant_all_note(
                             self, device_id, item['paths'][0]))
                 except Exception as e:
-                    failures.append(f"{label}: {e}")
+                    failures.append(f"{item_label}: {e}")
+                    self.root.after(0, lambda i=idx: progress_dialog.set_item_state(i, 'failed'))
             elapsed = time.monotonic() - started
             self.root.after(0, lambda: self._finish_apk_install(
-                progress_dialog, label, elapsed, installed, failures, notes))
+                progress_dialog, summary_label, elapsed, installed, failures, notes))
 
-        self._set_status(f"Installing {label}...")
+        self._set_status(f"Installing {summary_label}...")
         threading.Thread(target=task, daemon=True).start()
 
     def _finish_apk_install(self, progress_dialog, label, elapsed, installed,

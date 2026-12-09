@@ -12,12 +12,13 @@ from tkinter import ttk
 
 from .dpi import scale_size
 from .network_format import TABLE_HEIGHT
+from .theme import THEME
 
 # The row blue Wireshark highlights the selected packet with.
-_SELECTED_BG = '#0b62c4'
+_SELECTED_BG = THEME['selection_bg']
 
-# Very light stripe for odd rows; Wireshark's list, not a spreadsheet.
-_STRIPE_BG = '#f2f6fb'
+# Subtle stripe for odd rows; Wireshark's list, not a spreadsheet.
+_STRIPE_BG = THEME['stripe_bg']
 
 
 def _wire_list_style(widget):
@@ -28,13 +29,14 @@ def _wire_list_style(widget):
         style.configure('Wire.Treeview',
                         rowheight=rowheight,
                         font=('Segoe UI', 9),
-                        background='#ffffff',
-                        fieldbackground='#ffffff')
+                        background=THEME['field_bg'],
+                        fieldbackground=THEME['field_bg'],
+                        foreground=THEME['fg'])
         style.configure('Wire.Treeview.Heading',
                         font=('Segoe UI', 9, 'bold'))
         style.map('Wire.Treeview',
                   background=[('selected', _SELECTED_BG)],
-                  foreground=[('selected', '#ffffff')])
+                  foreground=[('selected', THEME['selection_fg'])])
     except Exception:
         pass
 
@@ -78,25 +80,25 @@ class _SortableTree(ttk.Frame):
         self.rowconfigure(0, weight=1)
         self.columnconfigure(0, weight=1)
 
-        self.tree.tag_configure('even', background='#ffffff')
+        self.tree.tag_configure('even', background=THEME['field_bg'])
         self.tree.tag_configure('odd', background=_STRIPE_BG)
 
         # Wireshark coloring rules; configured even where unused, so callers
         # can hand back any tag name and it renders with its color.
-        self.tree.tag_configure('very-heavy', foreground='#c62828',
+        self.tree.tag_configure('very-heavy', foreground='#ff6b6b',
                                 font=('Segoe UI', 9, 'bold'))
-        self.tree.tag_configure('heavy', foreground='#e65100')
-        self.tree.tag_configure('established', foreground='#1d7d34')
-        self.tree.tag_configure('listening', foreground='#0b62c4')
-        self.tree.tag_configure('opening', foreground='#b25b00')
-        self.tree.tag_configure('closing', foreground='#8a9199')
-        self.tree.tag_configure('dropped', foreground='#c62828')
-        self.tree.tag_configure('degraded', foreground='#b25b00')
+        self.tree.tag_configure('heavy', foreground='#ffa726')
+        self.tree.tag_configure('established', foreground='#66bb6a')
+        self.tree.tag_configure('listening', foreground='#64b5f6')
+        self.tree.tag_configure('opening', foreground='#ffb74d')
+        self.tree.tag_configure('closing', foreground='#9e9e9e')
+        self.tree.tag_configure('dropped', foreground='#ff6b6b')
+        self.tree.tag_configure('degraded', foreground='#ffb74d')
 
         self.empty_text = empty_text
         self._empty = tk.Label(
-            self.tree, text=empty_text, foreground='gray', background='#ffffff',
-            anchor='center')
+            self.tree, text=empty_text, foreground=THEME['fg_muted'],
+            background=THEME['field_bg'], anchor='center')
         self._empty_visible = False
         self.shown = 0        # rows visible after the display filter
         self.total = 0        # rows the device reported

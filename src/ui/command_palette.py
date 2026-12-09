@@ -60,6 +60,7 @@ def _menu_items(menubar):
 class CommandPaletteDialog(tk.Toplevel):
     def __init__(self, main_window):
         super().__init__(main_window.root)
+        self.withdraw()
         self.title('Command Palette')
         self.transient(main_window.root)
         self.resizable(False, False)
@@ -96,22 +97,35 @@ class CommandPaletteDialog(tk.Toplevel):
         setup_window_dpi(self, base_width=440, base_height=340,
                          min_width=420, min_height=280, parent=main_window.root)
         self._center(main_window.root)
+        self.deiconify()
         self.grab_set()
         self._entry.focus_set()
         self._refilter()
 
     def _build_items(self):
         """All palette sources: the menubar tree plus registry-only actions."""
-        menubar_name = self._main_window.root.cget('menu')
-        if menubar_name:
-            menubar = self._main_window.root.nametowidget(menubar_name)
-            for display, menu, index in _menu_items(menubar):
-                try:
-                    state = menu.entrycget(index, 'state')
-                except tk.TclError:
-                    state = 'normal'
-                self._entries.append((display, ('menu', menu, index),
-                                      state == 'disabled'))
+        menubar_menus = getattr(self._main_window, '_menubar_menus', None)
+        if menubar_menus:
+            for top_label, submenu in menubar_menus:
+                for path, menu, index in _menu_items(submenu):
+                    display = f'{top_label} > {path}'
+                    try:
+                        state = menu.entrycget(index, 'state')
+                    except tk.TclError:
+                        state = 'normal'
+                    self._entries.append((display, ('menu', menu, index),
+                                          state == 'disabled'))
+        else:
+            menubar_name = self._main_window.root.cget('menu')
+            if menubar_name:
+                menubar = self._main_window.root.nametowidget(menubar_name)
+                for display, menu, index in _menu_items(menubar):
+                    try:
+                        state = menu.entrycget(index, 'state')
+                    except tk.TclError:
+                        state = 'normal'
+                    self._entries.append((display, ('menu', menu, index),
+                                          state == 'disabled'))
 
         known = {display for display, _, _ in self._entries}
         for category, label, spec, _recordable in ACTIONS:

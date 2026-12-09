@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 from core import AuditLogger, ConfigManager
+from .theme import THEME
 
 MAX_HISTORY = 25
 # Cap what is collected and displayed; huge dumps are trimmed to the last chunk.
@@ -94,7 +95,8 @@ class ConsoleView:
 
         self.output_text = tk.Text(
             text_frame, wrap=tk.NONE, font=('Consolas', 9),
-            state=tk.DISABLED, background='white')
+            state=tk.DISABLED, background=THEME['field_bg'], foreground=THEME['fg'],
+            insertbackground=THEME['fg'])
         yscroll = ttk.Scrollbar(text_frame, orient=tk.VERTICAL, command=self.output_text.yview)
         xscroll = ttk.Scrollbar(text_frame, orient=tk.HORIZONTAL, command=self.output_text.xview)
         self.output_text.configure(yscrollcommand=yscroll.set, xscrollcommand=xscroll.set)
@@ -105,12 +107,12 @@ class ConsoleView:
         text_frame.columnconfigure(0, weight=1)
 
         self.output_text.tag_configure(
-            'hint', foreground='#6e6e6e', font=('Consolas', 9, 'italic'))
+            'hint', foreground=THEME['fg_muted'], font=('Consolas', 9, 'italic'))
         self.output_text.tag_configure(
-            'header', foreground='#0066cc', font=('Consolas', 9, 'bold'))
-        self.output_text.tag_configure('err', foreground='#cc0000')
+            'header', foreground=THEME['info'], font=('Consolas', 9, 'bold'))
+        self.output_text.tag_configure('err', foreground=THEME['error'])
         self.output_text.tag_configure(
-            'note', foreground='#6e6e6e', font=('Consolas', 9, 'italic'))
+            'note', foreground=THEME['fg_muted'], font=('Consolas', 9, 'italic'))
 
     # -- history ---------------------------------------------------------
     def _load_history(self):

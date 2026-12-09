@@ -6,6 +6,7 @@ from tkinter import ttk
 from .network_format import TABLE_HEIGHT
 from .network_export import TABLE_SLUGS, export_rows_to
 from .network_tables import _SortableTree
+from .theme import THEME
 
 
 def _traffic_row_tags(row):
@@ -181,7 +182,7 @@ class NetworkPanelsMixin:
             return
         self._cancel_filter_after()
         try:
-            self.display_filter_entry.config(background='#fff3cd')  # unsaved
+            self.display_filter_entry.config(style='FilterUnsaved.TEntry')  # unsaved
         except Exception:
             pass
         self._filter_after = self.after(220, self._apply_display_filter)
@@ -206,18 +207,18 @@ class NetworkPanelsMixin:
         self._update_filter_status()
 
     def _evaluate_filter_tint(self):
-        """Wireshark's tint: white (no filter), green (has matches), red (none)."""
+        """Wireshark's tint: default (no filter), green (has matches), red (none)."""
         tables = getattr(self, '_wire_tables', ())
         populated = [t for t in tables if getattr(t, 'total', 0) > 0]
         if not self._filter_applied or not populated:
-            tint = '#ffffff'   # no filter in force
+            entry_style = 'TEntry'              # no filter in force
         elif all(t.shown == 0 for t in populated):
-            tint = '#ffd6d6'   # every table rejects it
+            entry_style = 'FilterEmpty.TEntry'  # every table rejects it
         else:
-            tint = '#d8f0d8'   # something matches somewhere
+            entry_style = 'FilterMatch.TEntry'  # something matches somewhere
 
         try:
-            self.display_filter_entry.config(background=tint)
+            self.display_filter_entry.config(style=entry_style)
         except Exception:
             pass
 
@@ -349,7 +350,7 @@ class NetworkPanelsMixin:
 
         # Connection notice label across the bottom of cards
         self.connection_notice = ttk.Label(
-            container, text='', foreground='#E65100', wraplength=750, justify=tk.LEFT)
+            container, text='', foreground=THEME['warning'], wraplength=750, justify=tk.LEFT)
         self.connection_notice.grid(row=1, column=0, columnspan=3, sticky='w', pady=(4, 0))
 
     def _create_tables(self):

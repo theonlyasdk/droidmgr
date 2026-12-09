@@ -7,6 +7,7 @@ from typing import Optional, Callable, List, Dict
 
 from core import ConfigManager, DeviceManager
 from .dpi import setup_window_dpi, scale_size
+from .theme import THEME
 
 
 class WirelessBaseMixin:
@@ -123,7 +124,7 @@ class WirelessBaseMixin:
         """Asynchronously detect the device's hotspot or Wi-Fi IP address."""
         if status_label and self._is_alive():
             try:
-                status_label.config(text="Detecting phone IP (hotspot / Wi-Fi)...", foreground='#1976d2')
+                status_label.config(text="Detecting phone IP (hotspot / Wi-Fi)...", foreground=THEME['info'])
             except (tk.TclError, RuntimeError):
                 pass
 
@@ -145,10 +146,10 @@ class WirelessBaseMixin:
                                 self.ip_tab3_var.set(ip)
                             self._save_last_ip(ip)
                             if status_label:
-                                status_label.config(text=f"✓ Detected phone IP: {ip}", foreground='#2e7d32')
+                                status_label.config(text=f"✓ Detected phone IP: {ip}", foreground=THEME['success'])
                         else:
                             if status_label:
-                                status_label.config(text="Could not auto-detect IP. Check phone Wi-Fi/Hotspot settings.", foreground='#d32f2f')
+                                status_label.config(text="Could not auto-detect IP. Check phone Wi-Fi/Hotspot settings.", foreground=THEME['error'])
                     except (tk.TclError, RuntimeError):
                         pass
                 self._safe_after(on_done)
@@ -159,7 +160,7 @@ class WirelessBaseMixin:
                         return
                     try:
                         if status_label:
-                            status_label.config(text=f"Detection error: {err_msg}", foreground='#d32f2f')
+                            status_label.config(text=f"Detection error: {err_msg}", foreground=THEME['error'])
                     except (tk.TclError, RuntimeError):
                         pass
                 self._safe_after(on_err)

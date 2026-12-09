@@ -9,6 +9,8 @@ import tkinter as tk
 from tkinter import ttk, font
 from typing import Optional, Tuple, Union
 
+from .theme import apply_theme, enable_dark_title_bar
+
 
 _dpi_awareness_initialized = False
 
@@ -140,6 +142,11 @@ def configure_dpi_styles(window: Optional[tk.Misc] = None) -> None:
         pass
 
     try:
+        apply_theme(window)
+    except Exception:
+        pass
+
+    try:
         # Treeview rowheight hardcodes 20px on Windows.
         # Dynamically scale it according to the default font line height.
         style = ttk.Style(window)
@@ -172,47 +179,85 @@ def setup_window_dpi(
     Returns:
         Tuple of (scaled_width, scaled_height).
     """
-    enable_dpi_awareness()
-    configure_dpi_styles(window)
+    is_toplevel = isinstance(window, tk.Toplevel)
+    should_restore = False
+    try:
+        if is_toplevel and not window.winfo_ismapped() and not window.wm_overrideredirect():
+            if window.state() != 'withdrawn':
+                window.withdraw()
+                should_restore = True
+    except Exception:
+        pass
 
-    if base_width is None or base_height is None:
-        return (0, 0)
+    try:
+        enable_dpi_awareness()
+        configure_dpi_styles(window)
 
-    scale = get_scale_factor(window)
-    scaled_w = int(round(base_width * scale))
-    scaled_h = int(round(base_height * scale))
+        window.update_idletasks()
+        sw = window.winfo_screenwidth()
+        sh = window.winfo_screenheight()
 
-    window.update_idletasks()
-    sw = window.winfo_screenwidth()
-    sh = window.winfo_screenheight()
+        if base_width is None or base_height is None:
+            req_w = max(window.winfo_reqwidth(), 1)
+            req_h = max(window.winfo_reqheight(), 1)
+            if parent is not None and parent.winfo_exists() and parent.winfo_ismapped():
+                try:
+                    pw = parent.winfo_width()
+                    ph = parent.winfo_height()
+                    px = parent.winfo_rootx()
+                    py = parent.winfo_rooty()
+                    cx = px + (pw - req_w) // 2
+                    cy = py + (ph - req_h) // 2
+                    cx = max(10, min(cx, sw - req_w - 10))
+                    cy = max(10, min(cy, sh - req_h - 40))
+                except Exception:
+                    cx = max(0, (sw - req_w) // 2)
+                    cy = max(0, (sh - req_h) // 2)
+            else:
+                cx = max(0, (sw - req_w) // 2)
+                cy = max(0, (sh - req_h) // 2)
+            window.geometry(f"+{cx}+{cy}")
+            enable_dark_title_bar(window, update_idle=True)
+            return (0, 0)
 
-    # Ensure window fits comfortably on screen
-    scaled_w = min(scaled_w, max(sw - 40, 300))
-    scaled_h = min(scaled_h, max(sh - 80, 200))
+        scale = get_scale_factor(window)
+        scaled_w = int(round(base_width * scale))
+        scaled_h = int(round(base_height * scale))
 
-    if min_width is not None and min_height is not None:
-        scaled_min_w = min(scale_size(min_width, window), scaled_w)
-        scaled_min_h = min(scale_size(min_height, window), scaled_h)
-        window.minsize(scaled_min_w, scaled_min_h)
+        # Ensure window fits comfortably on screen
+        scaled_w = min(scaled_w, max(sw - 40, 300))
+        scaled_h = min(scaled_h, max(sh - 80, 200))
 
-    # Calculate centered position
-    if parent is not None and parent.winfo_exists() and parent.winfo_ismapped():
-        try:
-            pw = parent.winfo_width()
-            ph = parent.winfo_height()
-            px = parent.winfo_rootx()
-            py = parent.winfo_rooty()
-            cx = px + (pw - scaled_w) // 2
-            cy = py + (ph - scaled_h) // 2
-            # Clamp to screen bounds
-            cx = max(10, min(cx, sw - scaled_w - 10))
-            cy = max(10, min(cy, sh - scaled_h - 40))
-        except Exception:
+        if min_width is not None and min_height is not None:
+            scaled_min_w = min(scale_size(min_width, window), scaled_w)
+            scaled_min_h = min(scale_size(min_height, window), scaled_h)
+            window.minsize(scaled_min_w, scaled_min_h)
+
+        # Calculate centered position
+        if parent is not None and parent.winfo_exists() and parent.winfo_ismapped():
+            try:
+                pw = parent.winfo_width()
+                ph = parent.winfo_height()
+                px = parent.winfo_rootx()
+                py = parent.winfo_rooty()
+                cx = px + (pw - scaled_w) // 2
+                cy = py + (ph - scaled_h) // 2
+                # Clamp to screen bounds
+                cx = max(10, min(cx, sw - scaled_w - 10))
+                cy = max(10, min(cy, sh - scaled_h - 40))
+            except Exception:
+                cx = max(0, (sw - scaled_w) // 2)
+                cy = max(0, (sh - scaled_h) // 2)
+        else:
             cx = max(0, (sw - scaled_w) // 2)
             cy = max(0, (sh - scaled_h) // 2)
-    else:
-        cx = max(0, (sw - scaled_w) // 2)
-        cy = max(0, (sh - scaled_h) // 2)
 
-    window.geometry(f"{scaled_w}x{scaled_h}+{cx}+{cy}")
-    return (scaled_w, scaled_h)
+        window.geometry(f"{scaled_w}x{scaled_h}+{cx}+{cy}")
+        enable_dark_title_bar(window, update_idle=True)
+        return (scaled_w, scaled_h)
+    finally:
+        if should_restore:
+            try:
+                window.deiconify()
+            except Exception:
+                pass

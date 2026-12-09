@@ -9,6 +9,7 @@ from core import ConfigManager
 
 from .shell_session import ShellSessionMixin, _PROMPT_RE, _MAX_PROMPT_LEN
 from .shell_presets import (ShellPresetsMixin, MAX_OUTPUT_LINES, MAX_HISTORY)
+from .theme import THEME
 
 
 class ShellView(ShellSessionMixin, ShellPresetsMixin):
@@ -90,7 +91,8 @@ class ShellView(ShellSessionMixin, ShellPresetsMixin):
 
         self.output_text = tk.Text(
             text_frame, wrap=tk.NONE, font=('Monospace', 9),
-            state=tk.DISABLED, background='white',
+            state=tk.DISABLED, background=THEME['field_bg'], foreground=THEME['fg'],
+            insertbackground=THEME['fg'],
         )
         yscroll = ttk.Scrollbar(text_frame, orient=tk.VERTICAL, command=self.output_text.yview)
         xscroll = ttk.Scrollbar(text_frame, orient=tk.HORIZONTAL, command=self.output_text.xview)
@@ -101,10 +103,10 @@ class ShellView(ShellSessionMixin, ShellPresetsMixin):
         text_frame.rowconfigure(0, weight=1)
         text_frame.columnconfigure(0, weight=1)
 
-        self.output_text.tag_configure('cmd', foreground='#0066cc', font=('Monospace', 9, 'bold'))
-        self.output_text.tag_configure('err', foreground='#cc0000')
-        self.output_text.tag_configure('sys', foreground='#6e6e6e', font=('Monospace', 9, 'italic'))
-        self.output_text.tag_configure('ok', foreground='#009000')
+        self.output_text.tag_configure('cmd', foreground=THEME['info'], font=('Monospace', 9, 'bold'))
+        self.output_text.tag_configure('err', foreground=THEME['error'])
+        self.output_text.tag_configure('sys', foreground=THEME['fg_muted'], font=('Monospace', 9, 'italic'))
+        self.output_text.tag_configure('ok', foreground=THEME['success'])
 
         # Command input
         input_frame = ttk.Frame(self.frame)

@@ -2,6 +2,7 @@
 
 import tkinter as tk
 from .dpi import scale_size
+from .theme import THEME
 
 
 def _lerp_color(from_hex: str, to_hex: str, t: float) -> str:
@@ -29,10 +30,10 @@ class _TileRenderMixin:
     """_TileRenderMixin (see tile_grid.py)."""
 
     # Skeleton (shimmer) loading placeholders.
-    _SKEL_A = "#e2e2e2"
-    _SKEL_B = "#f0f0f0"
-    _SKEL_TEXT = "#9a9a9a"
-    _LABEL_TEXT = "#1f1f1f"
+    _SKEL_A = THEME['skel_a']
+    _SKEL_B = THEME['skel_b']
+    _SKEL_TEXT = THEME['fg_muted']
+    _LABEL_TEXT = THEME['fg']
     _FADE_STEPS = 6
     _FADE_MS = 30
 
@@ -132,7 +133,7 @@ class _TileRenderMixin:
         snapshot = []
         try:
             for key, (bg, _icon, txt) in self._key_items.items():
-                target = "#cce8ff" if key in selected else ""
+                target = THEME['tile_sel_bg'] if key in selected else ""
                 self.canvas.itemconfig(bg, fill=self._SKEL_A)
                 self.canvas.itemconfig(txt, fill=self._SKEL_TEXT)
                 snapshot.append((bg, target, txt))
@@ -232,11 +233,11 @@ class _TileRenderMixin:
                 else:
                     icon = self.canvas.create_text(
                         cx, y1 + icon_off, text="◻", font=("Segoe UI", 20),
-                        fill="#999999", tags=("tile",))
+                        fill=THEME['fg_muted'], tags=("tile",))
                 text = (label if len(label) <= 18 else label[:16] + "…")
                 txt = self.canvas.create_text(
                     cx, y1 + text_off, text=text, font=("Segoe UI", 9),
-                    fill="#1f1f1f", width=tile_w - 12, justify=tk.CENTER, tags=("tile",))
+                    fill=THEME['fg'], width=tile_w - 12, justify=tk.CENTER, tags=("tile",))
             except Exception:
                 continue
             self._key_items[key] = (bg, icon, txt)
@@ -312,9 +313,11 @@ class _TileRenderMixin:
             hovered = self._hovered
             for key, (bg, _icon, _txt) in self._key_items.items():
                 if key in selected:
-                    self.canvas.itemconfig(bg, fill="#cce8ff", outline="#2684ff")
+                    self.canvas.itemconfig(bg, fill=THEME['tile_sel_bg'],
+                                           outline=THEME['tile_sel_border'])
                 elif key == hovered:
-                    self.canvas.itemconfig(bg, fill="#e8f0fe", outline="#cce8ff")
+                    self.canvas.itemconfig(bg, fill=THEME['hover_bg'],
+                                           outline=THEME['hover_border'])
                 else:
                     self.canvas.itemconfig(bg, fill="", outline="")
             self._draw_focus()
@@ -335,7 +338,7 @@ class _TileRenderMixin:
                     box = self.canvas.coords(trio[0])
                     if box:
                         self._focus_rect = self.canvas.create_rectangle(
-                            *box, outline="#2684ff", width=2, tags=("grid_focus",))
+                            *box, outline=THEME['tile_sel_border'], width=2, tags=("grid_focus",))
         except Exception:
             pass
 

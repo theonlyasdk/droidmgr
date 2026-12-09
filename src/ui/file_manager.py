@@ -19,8 +19,8 @@ _USAGE_COLORS = (
     (0.85, '#e0a800'),   # getting tight: amber
     (1.01, '#d03a2b'),   # nearly full: red
 )
-_USAGE_TROUGH = '#e9edf3'
-_USAGE_EDGE = '#c8cdd6'
+_USAGE_TROUGH = '#2d2d30'
+_USAGE_EDGE = '#3c3c3c'
 
 
 def _usage_color(used_ratio: float) -> str:

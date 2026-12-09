@@ -6,11 +6,13 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog
 from core import ConfigManager
 from .dpi import scale_size, setup_window_dpi
+from .theme import enable_dark_title_bar
 
 
 class FileDetailsDialog(tk.Toplevel):
     def __init__(self, parent, file_info):
         super().__init__(parent)
+        self.withdraw()
         self.title(f"Details: {file_info['name']}")
         self.resizable(False, False)
         self.transient(parent)
@@ -58,7 +60,9 @@ class FileDetailsDialog(tk.Toplevel):
             self.geometry(f"+{max(0, cx)}+{max(0, cy)}")
         except Exception:
             pass
-            
+
+        enable_dark_title_bar(self, update_idle=True)
+        self.deiconify()
         # Ensure window is visible before grabbing
         self.wait_visibility()
         self.grab_set()

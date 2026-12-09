@@ -3,6 +3,7 @@
 import threading
 import tkinter as tk
 from tkinter import ttk, messagebox
+from .theme import THEME
 
 
 class WirelessDirectTabMixin:
@@ -54,7 +55,7 @@ class WirelessDirectTabMixin:
             form_frame,
             text="Default port is 5555. If connected via phone hotspot, click 'Auto-Detect' to fetch the phone's gateway IP.",
             font=('Arial', 8, 'italic'),
-            foreground='#666666'
+            foreground=THEME['fg_muted']
         )
         hint.pack(anchor='w', pady=(6, 0))
 
@@ -88,7 +89,7 @@ class WirelessDirectTabMixin:
         self._save_last_ip(ip)
         try:
             self.tab2_connect_btn.config(state='disabled')
-            self.tab2_status_label.config(text=f"Connecting to {ip}:{port}...", foreground='#1976d2')
+            self.tab2_status_label.config(text=f"Connecting to {ip}:{port}...", foreground=THEME['info'])
         except (tk.TclError, RuntimeError):
             pass
 
@@ -99,7 +100,7 @@ class WirelessDirectTabMixin:
                     if not self._is_alive():
                         return
                     try:
-                        self.tab2_status_label.config(text=f"✓ Connected: {out}", foreground='#2e7d32')
+                        self.tab2_status_label.config(text=f"✓ Connected: {out}", foreground=THEME['success'])
                         if self.on_connected_callback:
                             self.on_connected_callback()
                         self._safe_after(self._safe_destroy, 1200)
@@ -112,7 +113,7 @@ class WirelessDirectTabMixin:
                     if not self._is_alive():
                         return
                     try:
-                        self.tab2_status_label.config(text="Connection failed.", foreground='#d32f2f')
+                        self.tab2_status_label.config(text="Connection failed.", foreground=THEME['error'])
                         self.tab2_connect_btn.config(state='normal')
                         messagebox.showerror(
                             "Connection Failed",

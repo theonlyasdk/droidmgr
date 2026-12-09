@@ -230,6 +230,7 @@ def parse_apk_signatures(apk_path: str) -> Dict[str, Any]:
 def parse_apk_manifest(manifest_bytes: bytes) -> Dict[str, Any]:
     res: Dict[str, Any] = {
         'package': '',
+        'split': '',
         'version_name': '',
         'version_code': '',
         'min_sdk': '',
@@ -248,6 +249,9 @@ def parse_apk_manifest(manifest_bytes: bytes) -> Dict[str, Any]:
         tag_low = (name or '').lower()
         if tag_low == 'manifest':
             res['package'] = attrs.get('package', TypedValue(0, 0, '')).string or ''
+            sp = attrs.get('split')
+            if sp and sp.string:
+                res['split'] = sp.string
             vc = attrs.get('versionCode') or attrs.get('id:0x0101021b')
             if vc:
                 res['version_code'] = str(vc.data if vc.data_type == TYPE_INT_DEC else (vc.string or vc.data))
@@ -302,6 +306,22 @@ def parse_apk_manifest(manifest_bytes: bytes) -> Dict[str, Any]:
     return res
 
 
+def inspect_apk_manifest(apk_path: str) -> Dict[str, str]:
+    """Quickly read package and split name from an APK's AndroidManifest.xml."""
+    out = {'package': '', 'split': ''}
+    if not os.path.isfile(apk_path):
+        return out
+    try:
+        with zipfile.ZipFile(apk_path, 'r') as zf:
+            if 'AndroidManifest.xml' in zf.namelist():
+                data = parse_apk_manifest(zf.read('AndroidManifest.xml'))
+                out['package'] = data.get('package', '')
+                out['split'] = data.get('split', '')
+    except Exception:
+        pass
+    return out
+
+
 def inspect_apk(apk_path: str) -> Dict[str, Any]:
     """Statically parse a local .apk file without installation or AAPT."""
     out: Dict[str, Any] = {
@@ -310,6 +330,7 @@ def inspect_apk(apk_path: str) -> Dict[str, Any]:
         'file_name': os.path.basename(apk_path),
         'dex_count': 0,
         'package': '',
+        'split': '',
         'version_name': '',
         'version_code': '',
         'min_sdk': '',

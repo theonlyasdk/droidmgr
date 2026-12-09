@@ -7,6 +7,7 @@ import time
 import tkinter as tk
 from tkinter import ttk
 from .dpi import setup_window_dpi, scale_size
+from .theme import THEME
 from .process_chart import (
     DEVICE_KEY, MAX_SAMPLES, INTERVALS, HISTORY_CHOICES, TOP_CHOICES,
     CPU_LINE, MEMORY_LINE, VALUE_CPU_BACKGROUND, VALUE_MEMORY_BACKGROUND,
@@ -103,7 +104,7 @@ class ProcessHistoryWindow(ProcessListMixin):
                                   anchor='center')
         self.cpu_label.pack(fill=tk.X)
         self.cpu_value = tk.Label(self.cpu_box, text='-', background=VALUE_CPU_BACKGROUND,
-                                  foreground='#12395e', font=('Segoe UI', 20, 'bold'),
+                                  foreground=THEME['cpu_box_val'], font=('Segoe UI', 20, 'bold'),
                                   anchor='center')
         self.cpu_value.pack(fill=tk.X)
 
@@ -114,7 +115,7 @@ class ProcessHistoryWindow(ProcessListMixin):
                                      anchor='center')
         self.memory_label.pack(fill=tk.X)
         self.memory_value = tk.Label(self.memory_box, text='-', background=VALUE_MEMORY_BACKGROUND,
-                                     foreground='#7a4a10', font=('Segoe UI', 20, 'bold'),
+                                     foreground=THEME['mem_box_val'], font=('Segoe UI', 20, 'bold'),
                                      anchor='center')
         self.memory_value.pack(fill=tk.X)
 
@@ -178,7 +179,7 @@ class ProcessHistoryWindow(ProcessListMixin):
 
     def _on_sample_failed(self, message):
         self._sampling = False
-        self.sample_label.config(text=message, foreground='#C62828')
+        self.sample_label.config(text=message, foreground=THEME['error'])
         self._schedule_next()
 
     def _on_sample(self, sample):
@@ -285,7 +286,7 @@ class ProcessHistoryWindow(ProcessListMixin):
                     pass
                 self._timer = None
             self.pause_button.config(text='Resume')
-            self.sample_label.config(text='Paused', foreground='#E65100')
+            self.sample_label.config(text='Paused', foreground=THEME['warning'])
         else:
             self.pause_button.config(text='Pause')
             self._take_sample()

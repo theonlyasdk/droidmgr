@@ -6,6 +6,7 @@ from tkinter import messagebox, ttk
 from typing import Any, Dict, Optional
 from .misc_cards import MiscCardsMixin
 from .misc_users import MiscUsersMixin
+from .theme import THEME
 
 
 __all__ = [
@@ -45,7 +46,7 @@ class MiscTab(MiscCardsMixin, MiscUsersMixin, ttk.Frame):
 
         ttk.Label(toolbar, text="Developer Options", font=('Segoe UI', 11, 'bold')).pack(side=tk.LEFT)
 
-        self.status_lbl = ttk.Label(toolbar, text="", font=('Segoe UI', 9, 'italic'), foreground="#555555")
+        self.status_lbl = ttk.Label(toolbar, text="", font=('Segoe UI', 9, 'italic'), foreground=THEME['fg_muted'])
         self.status_lbl.pack(side=tk.LEFT, padx=15)
 
         self.refresh_btn = ttk.Button(toolbar, text="Refresh Status", command=self.refresh)
@@ -55,7 +56,7 @@ class MiscTab(MiscCardsMixin, MiscUsersMixin, ttk.Frame):
         canvas_frame = ttk.Frame(self)
         canvas_frame.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
 
-        self.canvas = tk.Canvas(canvas_frame, borderwidth=0, highlightthickness=0, bg="#ffffff")
+        self.canvas = tk.Canvas(canvas_frame, borderwidth=0, highlightthickness=0, bg=THEME['bg'])
         scrollbar = ttk.Scrollbar(canvas_frame, orient=tk.VERTICAL, command=self.canvas.yview)
         self.scroll_content = ttk.Frame(self.canvas, padding=10)
 

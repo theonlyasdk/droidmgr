@@ -8,11 +8,13 @@ import tempfile
 
 from .app_info_inspection import AppInspectionMixin
 from .process_info_dialog import ProcessInfoDialog
+from .theme import THEME, enable_dark_title_bar
 
 
 class AppInfoDialog(AppInspectionMixin, tk.Toplevel):
     def __init__(self, parent, app_info, device_id=None, device_manager=None):
         super().__init__(parent)
+        self.withdraw()
         self.title(f"Application Info: {app_info.get('package', 'App')}")
         self.geometry("860x650")
         self.minsize(760, 540)
@@ -58,7 +60,9 @@ class AppInfoDialog(AppInspectionMixin, tk.Toplevel):
             self.geometry(f"+{max(0, cx)}+{max(0, cy)}")
         except Exception:
             pass
-            
+
+        enable_dark_title_bar(self, update_idle=True)
+        self.deiconify()
         self.wait_visibility()
         self.grab_set()
         self.bind('<Escape>', lambda e: self.destroy())
@@ -79,11 +83,11 @@ class AppInfoDialog(AppInspectionMixin, tk.Toplevel):
         icon_frame = tk.Frame(frame, padx=10)
         icon_frame.pack(side=tk.RIGHT, fill=tk.Y, anchor='n')
 
-        icon_area = tk.Frame(icon_frame, width=320, height=320, bg="#f0f0f0", bd=1, relief=tk.SUNKEN)
+        icon_area = tk.Frame(icon_frame, width=320, height=320, bg=THEME['surface'], bd=1, relief=tk.SUNKEN)
         icon_area.pack_propagate(False)
         icon_area.pack(pady=10)
 
-        self.icon_label = tk.Label(icon_area, text="Loading icon...", bg="#f0f0f0", font=('', 11, 'bold'))
+        self.icon_label = tk.Label(icon_area, text="Loading icon...", bg=THEME['surface'], font=('', 11, 'bold'))
         self.icon_label.pack(fill=tk.BOTH, expand=True)
 
         default_icon = self._get_default_icon_path()
@@ -140,7 +144,7 @@ class AppInfoDialog(AppInspectionMixin, tk.Toplevel):
         top_bar = ttk.Frame(container)
         top_bar.pack(fill=tk.X, pady=(0, 6))
 
-        self.static_status_lbl = ttk.Label(top_bar, text="Ready to inspect APK", font=('Segoe UI', 9, 'italic'), foreground="#444444")
+        self.static_status_lbl = ttk.Label(top_bar, text="Ready to inspect APK", font=('Segoe UI', 9, 'italic'), foreground=THEME['fg_muted'])
         self.static_status_lbl.pack(side=tk.LEFT)
 
         ttk.Button(top_bar, text="Inspect Local APK File...", command=self._browse_and_inspect_local_apk).pack(side=tk.RIGHT, padx=4)
@@ -250,7 +254,7 @@ class AppInfoDialog(AppInspectionMixin, tk.Toplevel):
 
         self.runtime_status_lbl = ttk.Label(
             top, text="Loading device permissions...",
-            font=('Segoe UI', 9, 'italic'), foreground="#444444")
+            font=('Segoe UI', 9, 'italic'), foreground=THEME['fg_muted'])
         self.runtime_status_lbl.pack(side=tk.LEFT)
 
         self.runtime_grant_btn = ttk.Button(top, text="Grant", width=9,
@@ -280,8 +284,8 @@ class AppInfoDialog(AppInspectionMixin, tk.Toplevel):
         self.runtime_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         scroll.pack(side=tk.RIGHT, fill=tk.Y)
 
-        self.runtime_tree.tag_configure('granted', foreground='#2e7d32')
-        self.runtime_tree.tag_configure('not_granted', foreground='#616161')
+        self.runtime_tree.tag_configure('granted', foreground=THEME['success'])
+        self.runtime_tree.tag_configure('not_granted', foreground=THEME['fg_muted'])
         self.runtime_tree.bind('<<TreeviewSelect>>', self._update_runtime_buttons)
 
         if self.device_id and self.device_manager:

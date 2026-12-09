@@ -10,10 +10,13 @@ cancelled.
 import tkinter as tk
 from tkinter import ttk
 
+from .dpi import setup_window_dpi
+
 
 class UninstallOptionsDialog(tk.Toplevel):
     def __init__(self, parent, packages):
         super().__init__(parent)
+        self.withdraw()
         self.title("Uninstall Options")
         self.resizable(False, False)
         self.transient(parent)
@@ -60,6 +63,8 @@ class UninstallOptionsDialog(tk.Toplevel):
         ttk.Button(buttons, text="Cancel", command=self.destroy,
                    width=10).pack(side=tk.RIGHT, padx=2)
 
+        setup_window_dpi(self, parent=parent)
+        self.deiconify()
         self.grab_set()
         self.bind('<Escape>', lambda event: self.destroy())
         go_btn.focus_set()

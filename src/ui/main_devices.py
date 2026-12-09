@@ -6,6 +6,7 @@ from tkinter import ttk, messagebox
 from typing import Dict, List, Optional
 from .dpi import scale_size, setup_window_dpi
 from .device_details_dialog import DeviceDetailsDialog
+from .theme import THEME
 
 
 class _DevicesTabMixin:
@@ -80,9 +81,9 @@ class _DevicesTabMixin:
         # Tool version banner and 'Quick Tips' card sit above the device
         # list; both are packed from the refresh path only when they change.
         warning_style = ttk.Style(self.root)
-        warning_style.configure('Warning.TFrame', background='#FFF3CD')
-        warning_style.configure('Warning.TLabel', background='#FFF3CD',
-                                foreground='#856404')
+        warning_style.configure('Warning.TFrame', background=THEME['warn_banner_bg'])
+        warning_style.configure('Warning.TLabel', background=THEME['warn_banner_bg'],
+                                foreground=THEME['warn_banner_fg'])
 
         self._device_list_frame = list_frame
         self._version_banner_frame = None
@@ -255,8 +256,8 @@ class _DevicesTabMixin:
 
             if self.selected_device and self.selected_device not in device_ids:
                 disconnected_id = self.selected_device
-                self.statusbar.config(text=f"WARNING: Device '{disconnected_id}' disconnected.", foreground='red')
-                self.root.after(4000, lambda: self.statusbar.config(foreground='black'))
+                self.statusbar.config(text=f"WARNING: Device '{disconnected_id}' disconnected.", foreground=THEME['error'])
+                self.root.after(4000, lambda: self.statusbar.config(foreground=THEME['fg']))
 
                 if self.device_manager.scrcpy.is_mirroring(disconnected_id):
                     try:

@@ -2,6 +2,7 @@
 
 import tkinter as tk
 from tkinter import filedialog, ttk
+from .theme import THEME
 
 
 class WindowSettingsMixin:
@@ -76,12 +77,12 @@ class WindowSettingsMixin:
     def _on_path_focus_in(self, event):
         if self.record_path_var.get() == self.placeholder:
             self.record_path_var.set("")
-            self.record_path_ent.config(foreground='black')
+            self.record_path_ent.config(foreground=THEME['fg'])
 
     def _on_path_focus_out(self, event):
         if not self.record_path_var.get():
             self.record_path_var.set(self.placeholder)
-            self.record_path_ent.config(foreground='gray')
+            self.record_path_ent.config(foreground=THEME['fg_muted'])
 
     def _toggle_record_settings(self):
         state = tk.NORMAL if self.record_var.get() else tk.DISABLED
@@ -96,4 +97,4 @@ class WindowSettingsMixin:
         if filename:
             self.record_path_var.set(filename)
             self.record_var.set(True)
-            self.record_path_ent.config(foreground='black')
+            self.record_path_ent.config(foreground=THEME['fg'])

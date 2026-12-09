@@ -17,27 +17,28 @@ import time
 import tkinter as tk
 from tkinter import ttk
 from .dpi import setup_window_dpi, scale_size
+from .theme import THEME
 
 # Key for the device-wide series, which is not a process and has no pid.
 DEVICE_KEY = 'device'
 
 # How the chart is coloured. Two flat colours read more clearly than a shaded
 # area each, and the CPU fill is what makes a spike in it obvious at a glance.
-CHART_BACKGROUND = '#ffffff'
+CHART_BACKGROUND = THEME['chart_bg']
 
-CHART_GRID = '#e6eaee'
+CHART_GRID = THEME['chart_grid']
 
-CHART_AXIS_TEXT = '#5b6670'
+CHART_AXIS_TEXT = THEME['chart_axis']
 
-CPU_LINE = '#2f6fb5'
+CPU_LINE = THEME['cpu_line']
 
-CPU_FILL = '#b7d2ee'
+CPU_FILL = THEME['cpu_fill']
 
-MEMORY_LINE = '#d98324'
+MEMORY_LINE = THEME['mem_line']
 
-VALUE_CPU_BACKGROUND = '#e8f0f9'
+VALUE_CPU_BACKGROUND = THEME['cpu_box_bg']
 
-VALUE_MEMORY_BACKGROUND = '#fdf1e2'
+VALUE_MEMORY_BACKGROUND = THEME['mem_box_bg']
 
 # Longest history worth keeping, however it was asked for. Beyond this the
 # points cost more memory than the extra resolution is worth.
@@ -99,7 +100,7 @@ class HistoryChart(tk.Canvas):
 
     def __init__(self, parent):
         super().__init__(parent, background=CHART_BACKGROUND, highlightthickness=1,
-                         highlightbackground='#c8d0d8')
+                         highlightbackground=THEME['border'])
         self.points = []
         self.window_seconds = 300.0
         self.bind('<Configure>', lambda event: self.redraw())

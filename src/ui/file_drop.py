@@ -26,13 +26,6 @@ _WNDPROC = ctypes.WINFUNCTYPE(
 )
 
 
-def _point_from_lparam(lparam):
-    """Screen coordinates carried by the WM_DROPFILES lparam, as signed shorts."""
-    x = ctypes.c_short(lparam & 0xFFFF).value
-    y = ctypes.c_short((lparam >> 16) & 0xFFFF).value
-    return x, y
-
-
 def _window_handle(widget):
     """The HWND of a widget's window, as Tk reports it on Windows."""
     raw = widget.winfo_toplevel().winfo_id()
@@ -44,17 +37,10 @@ def _window_handle(widget):
 
 
 def _as_handle(value):
-    """Coerce a window message wparam into an HGLOBAL, however it arrived."""
+    """Coerce a window message wparam into an HDROP handle, however it arrived."""
     if isinstance(value, int):
         return wintypes.HANDLE(value)
     return wintypes.HANDLE(ctypes.cast(value, ctypes.c_void_p).value)
-
-
-# DROPFILES is {DWORD pFiles; POINT pt; BOOL fNC; BOOL fWide}, so fWide is the
-# fifth 32-bit field. Explorer always sends wide lists, but a 16-bit legacy
-# sender can still hand over an ANSI one, which DragQueryFileW would read as
-# UTF-16 and mangle.
-_FWIDE_FIELD_INDEX = 4
 
 
 class _FileDropTarget:
@@ -75,33 +61,30 @@ class _FileDropTarget:
         # SetWindowLongPtrW on 64-bit, SetWindowLongW on 32-bit.
         set_long = getattr(user32, 'SetWindowLongPtrW', None) or user32.SetWindowLongW
         get_long = getattr(user32, 'GetWindowLongPtrW', None) or user32.GetWindowLongW
-        set_long.argtypes = (wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t)
-        set_long.restype = ctypes.c_ssize_t
+        set_long.argtypes = (wintypes.HWND, ctypes.c_int, ctypes.c_void_p)
+        set_long.restype = ctypes.c_void_p
         get_long.argtypes = (wintypes.HWND, ctypes.c_int)
-        get_long.restype = ctypes.c_ssize_t
+        get_long.restype = ctypes.c_void_p
 
         shell32.DragAcceptFiles.argtypes = (wintypes.HWND, wintypes.BOOL)
         shell32.DragAcceptFiles.restype = None
         shell32.DragFinish.argtypes = (wintypes.HANDLE,)
         shell32.DragFinish.restype = None
+        shell32.DragQueryPoint.argtypes = (
+            wintypes.HANDLE, ctypes.POINTER(wintypes.POINT))
+        shell32.DragQueryPoint.restype = wintypes.BOOL
         shell32.DragQueryFileW.argtypes = (
             wintypes.HANDLE, ctypes.c_uint, wintypes.LPWSTR, ctypes.c_uint)
         shell32.DragQueryFileW.restype = ctypes.c_uint
-        shell32.DragQueryFileA.argtypes = (
-            wintypes.HANDLE, ctypes.c_uint, ctypes.c_char_p, ctypes.c_uint)
-        shell32.DragQueryFileA.restype = ctypes.c_uint
-        kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
-        kernel32.GlobalLock.argtypes = (wintypes.HANDLE,)
-        kernel32.GlobalLock.restype = ctypes.c_void_p
-        kernel32.GlobalUnlock.argtypes = (wintypes.HANDLE,)
-        kernel32.GlobalUnlock.restype = wintypes.BOOL
+        user32.ClientToScreen.argtypes = (
+            wintypes.HWND, ctypes.POINTER(wintypes.POINT))
+        user32.ClientToScreen.restype = wintypes.BOOL
         user32.CallWindowProcW.argtypes = (
             ctypes.c_void_p, wintypes.HWND, ctypes.c_uint, wintypes.WPARAM, wintypes.LPARAM)
         user32.CallWindowProcW.restype = _LRESULT
 
         self._shell32 = shell32
         self._user32 = user32
-        self._kernel32 = kernel32
         self._widget = widget
         self._on_paths = on_paths
 
@@ -111,11 +94,13 @@ class _FileDropTarget:
         # memory the next time a message arrives.
         self._proc = _WNDPROC(self._window_proc)
         shell32.DragAcceptFiles(self._hwnd, True)
-        set_long(self._hwnd, GWL_WNDPROC, ctypes.cast(self._proc, ctypes.c_void_p).value)
+        set_long(self._hwnd, GWL_WNDPROC, ctypes.cast(self._proc, ctypes.c_void_p))
 
     def _hits_widget(self, x, y):
-        """Whether a screen point falls inside the target widget."""
+        """Whether a screen point falls inside the visible target widget."""
         try:
+            if not self._widget.winfo_viewable():
+                return False
             left = self._widget.winfo_rootx()
             top = self._widget.winfo_rooty()
             width = self._widget.winfo_width()
@@ -124,55 +109,65 @@ class _FileDropTarget:
             return False
         return left <= x < left + width and top <= y < top + height
 
-    def _is_wide_drop(self, hdrop):
-        """Whether the dropped file list is stored as UTF-16 rather than ANSI."""
-        address = self._kernel32.GlobalLock(hdrop)
-        if not address:
-            return True
-        try:
-            # DragFinish frees the handle, so it has to be unlocked first.
-            fields = ctypes.cast(address, ctypes.POINTER(ctypes.c_int32))
-            return bool(fields[_FWIDE_FIELD_INDEX])
-        finally:
-            self._kernel32.GlobalUnlock(hdrop)
+    def _drop_point(self, hdrop):
+        """Screen coordinates of the drop, from HDROP client coordinates."""
+        point = wintypes.POINT()
+        if not self._shell32.DragQueryPoint(hdrop, ctypes.byref(point)):
+            return None
+        if not self._user32.ClientToScreen(self._hwnd, ctypes.byref(point)):
+            return None
+        return point.x, point.y
 
     def _dropped_paths(self, hdrop):
-        """Read the dropped file list, honouring the DROPFILES character width."""
-        shell32 = self._shell32
-        if self._is_wide_drop(hdrop):
-            query = shell32.DragQueryFileW
-            empty, decode = ctypes.create_unicode_buffer, (lambda raw: raw)
-        else:
-            query = shell32.DragQueryFileA
-            empty, decode = ctypes.create_string_buffer, (
-                lambda raw: raw.decode('mbcs', errors='replace'))
-
+        """Read the dropped file list using DragQueryFileW (handles Unicode and ANSI)."""
+        query = self._shell32.DragQueryFileW
         count = query(hdrop, _DRAG_QUERY_COUNT, None, 0)
+        if count == _DRAG_QUERY_COUNT or count == 0:
+            return []
         paths = []
         for index in range(count):
             needed = query(hdrop, index, None, 0)
-            buffer = empty(needed + 1)
+            if needed <= 0 or needed > 32768:
+                continue
+            buffer = ctypes.create_unicode_buffer(needed + 1)
             if query(hdrop, index, buffer, needed + 1):
-                paths.append(decode(buffer.value))
+                paths.append(buffer.value)
         return paths
 
-    def _handle_drop(self, wparam, lparam):
+    def _deliver_drop(self, point, paths):
+        """Hit-test against the widget on the Tk event loop and forward paths."""
+        if point is not None and paths and self._hits_widget(*point):
+            self._on_paths(paths)
+
+    def _handle_drop(self, wparam):
         hdrop = _as_handle(wparam)
+        point = None
         paths = []
-        if self._hits_widget(*_point_from_lparam(lparam)):
-            paths = self._dropped_paths(hdrop)
-        # The handle must be released whether or not the drop was ours.
-        self._shell32.DragFinish(hdrop)
-        if not paths:
+        try:
+            point = self._drop_point(hdrop)
+            if point is not None:
+                paths = self._dropped_paths(hdrop)
+        except Exception:
+            traceback.print_exc()
+        finally:
+            # The handle must be released whether or not the drop was ours.
+            try:
+                self._shell32.DragFinish(hdrop)
+            except Exception:
+                pass
+        if point is None or not paths:
             return
-        # Hand off to the event loop: installing an APK inside a window procedure
-        # would block the UI thread inside native dispatch.
-        self._widget.after(0, lambda: self._on_paths(paths))
+        # Hand off to the event loop: hit-testing Tk widgets and installing APKs
+        # inside a window procedure would run Tcl calls inside native dispatch.
+        try:
+            self._widget.after(0, lambda pt=point, p=paths: self._deliver_drop(pt, p))
+        except Exception:
+            traceback.print_exc()
 
     def _window_proc(self, hwnd, msg, wparam, lparam):
         """Window procedure: swallow WM_DROPFILES, pass everything else to Tk."""
         if msg == WM_DROPFILES:
-            self._handle_drop(wparam, lparam)
+            self._handle_drop(wparam)
             return 0
         return self._user32.CallWindowProcW(self._old_proc, hwnd, msg, wparam, lparam)
 

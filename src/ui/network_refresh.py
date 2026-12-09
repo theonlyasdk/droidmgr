@@ -3,6 +3,7 @@
 import time
 
 from .network_format import _CONNECTED_STATES, _NO_SIGNAL_DBM, MISSING, _format_bytes
+from .theme import THEME
 
 
 class NetworkRefreshMixin:
@@ -22,7 +23,7 @@ class NetworkRefreshMixin:
                 text=f'Updated {time.strftime("%H:%M:%S")} (polling {sec}s)', foreground='gray')
 
         def on_error(message):
-            self.status_label.config(text='', foreground='#C62828')
+            self.status_label.config(text='', foreground=THEME['error'])
             self.connection_notice.config(
                 text=f'Could not read network connection: {message}')
 
@@ -128,7 +129,7 @@ class NetworkRefreshMixin:
 
         def on_error(message):
             self.traffic_summary.config(
-                text=f'Could not read traffic: {message}', foreground='#C62828')
+                text=f'Could not read traffic: {message}', foreground=THEME['error'])
             if status:
                 status.config(text='')
 
@@ -170,7 +171,7 @@ class NetworkRefreshMixin:
 
         def on_error(message):
             self.socket_summary.config(
-                text=f'Could not read sockets: {message}', foreground='#C62828')
+                text=f'Could not read sockets: {message}', foreground=THEME['error'])
             if status:
                 status.config(text='')
 
@@ -210,7 +211,7 @@ class NetworkRefreshMixin:
 
         def on_error(message):
             self.routes_summary.config(
-                text=f'Could not read routing table: {message}', foreground='#C62828')
+                text=f'Could not read routing table: {message}', foreground=THEME['error'])
             if status:
                 status.config(text='')
 
@@ -247,7 +248,7 @@ class NetworkRefreshMixin:
 
         def on_error(message):
             self.history_summary.config(
-                text=f'Could not read connectivity history: {message}', foreground='#C62828')
+                text=f'Could not read connectivity history: {message}', foreground=THEME['error'])
             if status:
                 status.config(text='')
 
@@ -286,7 +287,7 @@ class NetworkRefreshMixin:
 
         def on_error(message):
             self.request_summary.config(
-                text=f'Could not read network requests: {message}', foreground='#C62828')
+                text=f'Could not read network requests: {message}', foreground=THEME['error'])
             if status:
                 status.config(text='')
 

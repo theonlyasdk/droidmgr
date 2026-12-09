@@ -8,6 +8,7 @@ from .dpi import scale_size
 from .process_graph import ProcessHistoryWindow
 from .misc_tab import MiscTab
 from .main_utils import _parse_memory, _is_offline_error
+from .theme import THEME
 from core import ADBDeviceOfflineError, ADBDeviceNotFoundError
 
 
@@ -200,8 +201,8 @@ class _ProcessesTabMixin:
                             self.process_tree.selection_add(item_id)
                             self.process_tree.focus(item_id)
                     
-                    self.process_tree.tag_configure('red', foreground='red')
-                    self.process_tree.tag_configure('orange', foreground='orange')
+                    self.process_tree.tag_configure('red', foreground=THEME['error'])
+                    self.process_tree.tag_configure('orange', foreground=THEME['warning'])
                     
                     # Restore scroll position
                     if yview:

@@ -3,6 +3,7 @@
 
 import tkinter as tk
 from tkinter import ttk
+from .theme import enable_dark_title_bar
 
 
         # Main notebook containing Overview and Details tabs
@@ -22,6 +23,7 @@ from tkinter import ttk
 class ProcessInfoDialog(tk.Toplevel):
     def __init__(self, parent, proc_info):
         super().__init__(parent)
+        self.withdraw()
         self.title(f"Process Details: {proc_info['name']}")
         self.resizable(False, False)
         self.transient(parent)
@@ -62,7 +64,9 @@ class ProcessInfoDialog(tk.Toplevel):
             self.geometry(f"+{max(0, cx)}+{max(0, cy)}")
         except Exception:
             pass
-            
+
+        enable_dark_title_bar(self, update_idle=True)
+        self.deiconify()
         self.wait_visibility()
         self.grab_set()
         self.bind('<Escape>', lambda e: self.destroy())

@@ -5,6 +5,7 @@ import threading
 import time
 from tkinter import ttk
 from .dpi import setup_window_dpi
+from .theme import THEME
 
 
 class BackupCancelToken:
@@ -221,7 +222,7 @@ class BackupProgressDialog(tk.Toplevel):
         if row is not None:
             self.queue.delete(row)
             self.queue.insert(row, f"Done: {path}")
-            self.queue.itemconfig(row, foreground="#777777")
+            self.queue.itemconfig(row, foreground=THEME['fg_muted'])
 
     def set_current_download(self, done, total, path, remaining):
         if not self.winfo_exists():
@@ -264,7 +265,7 @@ class BackupProgressDialog(tk.Toplevel):
         if row is not None:
             self.queue.delete(row)
             self.queue.insert(row, f"Failed: {path}")
-            self.queue.itemconfig(row, foreground="#a00000")
+            self.queue.itemconfig(row, foreground=THEME['error'])
 
     def set_archiving(self, done, total, path):
         if not self.winfo_exists():

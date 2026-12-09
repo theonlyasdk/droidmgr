@@ -188,12 +188,15 @@ class _AppsMixin:
         _raise_install_failure(output)
 
     def install_apk_set(self, device_id: str, apk_paths: List[str],
-                        options: Optional[Dict[str, bool]] = None) -> None:
+                        options: Optional[Dict[str, bool]] = None,
+                        partial_package: Optional[str] = None) -> None:
         """Install one app made of a base APK plus its splits, one command.
 
         Split packages cannot go install-by-install: the device rejects a
         base APK whose splits are missing. This hands every member of the
         same app to a single `adb install-multiple`, base APK first.
+        When `partial_package` is set, `-p <package>` installs split APKs onto
+        an already-installed base package.
         """
         paths = [Path(p) for p in apk_paths]
         if not paths:
@@ -201,12 +204,19 @@ class _AppsMixin:
         for path in paths:
             if not path.exists() or not path.is_file():
                 raise FileNotFoundError(f"APK file does not exist: {path}")
+            if path.suffix.lower() != '.apk':
+                raise ValueError(f"File does not have a .apk extension: {path}")
             if not os.access(path, os.R_OK):
                 raise PermissionError(f"APK file is not readable: {path}")
 
         names = ', '.join(path.name for path in paths)
         AuditLogger.log(device_id, "INSTALL_APK", f"set of {len(paths)}: {names}")
-        args = ['install-multiple'] + _install_flags(options) + [str(path) for path in paths]
+        args = ['install-multiple']
+        if partial_package:
+            _validate_package(partial_package)
+            args.extend(['-p', partial_package])
+        args.extend(_install_flags(options))
+        args.extend(str(path) for path in paths)
         output = self._run_command(args, device_id)
         _raise_install_failure(output)
 

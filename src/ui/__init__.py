@@ -32,6 +32,7 @@ from .dpi import (
     configure_dpi_styles,
     setup_window_dpi,
 )
+from .theme import THEME, apply_theme, enable_dark_title_bar
 
 __all__ = [
     'MainWindow',
@@ -65,5 +66,8 @@ __all__ = [
     'scale_size',
     'configure_dpi_styles',
     'setup_window_dpi',
+    'THEME',
+    'apply_theme',
+    'enable_dark_title_bar',
 ]
 

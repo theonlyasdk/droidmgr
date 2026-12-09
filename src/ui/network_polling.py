@@ -42,7 +42,7 @@ class NetworkPollingMixin:
         self.filter_status.set('')
         self._filter_applied = ''
         try:
-            self.display_filter_entry.config(background='#ffffff')
+            self.display_filter_entry.config(style='TEntry')
         except Exception:
             pass
         for var in self.wifi_vars.values():

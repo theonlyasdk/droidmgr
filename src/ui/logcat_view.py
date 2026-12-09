@@ -12,6 +12,7 @@ from .logcat_filter import (
     parse_brief_level, level_passes, LogcatFilterMixin,
 )
 from .logcat_stream import LogcatStreamMixin
+from .theme import THEME
 
 
 class LogcatView(LogcatStreamMixin, LogcatFilterMixin):
@@ -95,7 +96,8 @@ class LogcatView(LogcatStreamMixin, LogcatFilterMixin):
 
         self.log_text = tk.Text(
             text_frame, wrap=tk.NONE, font=('Monospace', 9),
-            state=tk.DISABLED, background='white',
+            state=tk.DISABLED, background=THEME['field_bg'], foreground=THEME['fg'],
+            insertbackground=THEME['fg'],
         )
         yscroll = ttk.Scrollbar(text_frame, orient=tk.VERTICAL, command=self.log_text.yview)
         xscroll = ttk.Scrollbar(text_frame, orient=tk.HORIZONTAL, command=self.log_text.xview)
@@ -106,12 +108,12 @@ class LogcatView(LogcatStreamMixin, LogcatFilterMixin):
         text_frame.rowconfigure(0, weight=1)
         text_frame.columnconfigure(0, weight=1)
 
-        self.log_text.tag_configure('V', foreground='#6e6e6e')
-        self.log_text.tag_configure('D', foreground='#0066cc')
-        self.log_text.tag_configure('I', foreground='#009000')
-        self.log_text.tag_configure('W', foreground='#cc7000')
-        self.log_text.tag_configure('E', foreground='#cc0000')
-        self.log_text.tag_configure('F', foreground='#cc0000', font=('Monospace', 9, 'bold'))
+        self.log_text.tag_configure('V', foreground=THEME['fg_muted'])
+        self.log_text.tag_configure('D', foreground=THEME['info'])
+        self.log_text.tag_configure('I', foreground=THEME['success'])
+        self.log_text.tag_configure('W', foreground=THEME['warning'])
+        self.log_text.tag_configure('E', foreground=THEME['error'])
+        self.log_text.tag_configure('F', foreground=THEME['error'], font=('Monospace', 9, 'bold'))
 
         # Right-click context menu
         self.log_menu = tk.Menu(self.log_text, tearoff=0)

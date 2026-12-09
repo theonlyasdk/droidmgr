@@ -11,6 +11,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
 from .dpi import setup_window_dpi, scale_size
+from .theme import THEME
 
 
 class BugReportProgressDialog(tk.Toplevel):
@@ -190,7 +191,7 @@ class BugReportDialog(tk.Toplevel):
     def _copy_briefing(self):
         self.clipboard_clear()
         self.clipboard_append(self.briefing)
-        self._set_status("Briefing copied to clipboard.", "green")
+        self._set_status("Briefing copied to clipboard.", THEME['success'])
         self.copy_btn.config(text="Copied!")
         self.after(2000, self._reset_copy_btn)
 
@@ -199,7 +200,7 @@ class BugReportDialog(tk.Toplevel):
             self.copy_btn.config(text="Copy Briefing")
             self.status_label.config(text="")
 
-    def _set_status(self, message, colour="green"):
+    def _set_status(self, message, colour=THEME['success']):
         self.status_label.config(text=message, foreground=colour)
 
     def _save_as(self):

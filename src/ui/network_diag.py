@@ -7,6 +7,7 @@ import time
 from tkinter import messagebox, filedialog
 
 from .network_format import _format_ms, _format_bytes, sanitize_network_data
+from .theme import THEME
 
 
 class NetworkDiagMixin:
@@ -18,7 +19,7 @@ class NetworkDiagMixin:
     def run_ping_on_entry(self):
         host = self.ping_host_var.get().strip()
         if not host:
-            self.ping_status.config(text='Enter a host first', foreground='#C62828')
+            self.ping_status.config(text='Enter a host first', foreground=THEME['error'])
             return
         self._run_pings([(host, host)])
 
@@ -66,7 +67,7 @@ class NetworkDiagMixin:
         answered = sum(1 for r in results if not r.get('error'))
         self.ping_status.config(
             text=f'{answered} of {len(results)} answered',
-            foreground='gray' if answered == len(results) else '#E65100')
+            foreground='gray' if answered == len(results) else THEME['warning'])
 
     @staticmethod
     def _format_ping_row(result):

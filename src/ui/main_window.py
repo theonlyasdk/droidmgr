@@ -92,6 +92,7 @@ class MainWindow(
     def __init__(self, adb_path=None, scrcpy_path=None):
         enable_dpi_awareness()
         self.root = tk.Tk()
+        self.root.withdraw()
         self.root.title("droidmgr - Android Device Manager")
         icon_path = find_asset('droidmgr.png')
         if icon_path:
@@ -132,6 +133,7 @@ class MainWindow(
         
         # Center main window on screen with DPI-scaled geometry
         setup_window_dpi(self.root, base_width=900, base_height=650, min_width=400, min_height=300)
+        self.root.deiconify()
             
         self._refresh_devices()
         self.root.protocol("WM_DELETE_WINDOW", self._on_closing)

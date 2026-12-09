@@ -9,6 +9,8 @@ import sys
 import shutil
 import tempfile
 
+from .theme import THEME
+
 
 class AppInspectionMixin:
     """APK inspection and icon loading."""
@@ -117,9 +119,9 @@ class AppInspectionMixin:
 
         is_debug = res.get('debuggable', False)
         if is_debug:
-            self.debug_lbl.config(text="YES (Debuggable)", foreground="#c00000")
+            self.debug_lbl.config(text="YES (Debuggable)", foreground=THEME['error'])
         else:
-            self.debug_lbl.config(text="NO (Release)", foreground="#008000")
+            self.debug_lbl.config(text="NO (Release)", foreground=THEME['success'])
 
         schemes = res.get('schemes') or []
         self.sig_schemes_lbl.config(text=", ".join(schemes) if schemes else "None detected")

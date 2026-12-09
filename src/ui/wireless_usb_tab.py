@@ -4,6 +4,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk, messagebox
 from typing import Optional
+from .theme import THEME
 
 
 class WirelessUsbTabMixin:
@@ -61,7 +62,7 @@ class WirelessUsbTabMixin:
             self.tab1_inst_frame,
             text="Click 'Enable Wireless ADB' above once your phone is connected via USB.",
             font=('Arial', 9, 'italic'),
-            fg='#555555',
+            fg=THEME['fg_muted'],
             anchor='w',
             justify=tk.LEFT,
             wraplength=520
@@ -163,7 +164,7 @@ class WirelessUsbTabMixin:
 
         try:
             self.tab1_enable_btn.config(state='disabled')
-            self.tab1_status_label.config(text=f"Enabling TCP/IP 5555 on {device_id}...", foreground='#1976d2')
+            self.tab1_status_label.config(text=f"Enabling TCP/IP 5555 on {device_id}...", foreground=THEME['info'])
         except (tk.TclError, RuntimeError):
             pass
 
@@ -199,11 +200,11 @@ class WirelessUsbTabMixin:
                                 "3. Click 'Connect Wirelessly Now' below."
                             ),
                             font=('Arial', 9, 'bold'),
-                            fg='#2e7d32'
+                            fg=THEME['success']
                         )
                         self.tab1_status_label.config(
                             text="Unplug USB cable, then click 'Connect Wirelessly Now'.",
-                            foreground='#2e7d32'
+                            foreground=THEME['success']
                         )
                     except (tk.TclError, RuntimeError):
                         pass
@@ -216,7 +217,7 @@ class WirelessUsbTabMixin:
                         return
                     try:
                         self.tab1_enable_btn.config(state='normal')
-                        self.tab1_status_label.config(text="Failed to enable TCP/IP mode.", foreground='#d32f2f')
+                        self.tab1_status_label.config(text="Failed to enable TCP/IP mode.", foreground=THEME['error'])
                         messagebox.showerror(
                             "TCP/IP Mode Error",
                             f"Failed to enable TCP/IP 5555 on device '{device_id}':\n\n{err_msg}",
@@ -249,7 +250,7 @@ class WirelessUsbTabMixin:
         self._save_last_ip(ip)
         try:
             self.tab1_connect_btn.config(state='disabled')
-            self.tab1_status_label.config(text=f"Connecting to {ip}:{port}...", foreground='#1976d2')
+            self.tab1_status_label.config(text=f"Connecting to {ip}:{port}...", foreground=THEME['info'])
         except (tk.TclError, RuntimeError):
             pass
 
@@ -260,7 +261,7 @@ class WirelessUsbTabMixin:
                     if not self._is_alive():
                         return
                     try:
-                        self.tab1_status_label.config(text=f"✓ Connected to {ip}:{port}!", foreground='#2e7d32')
+                        self.tab1_status_label.config(text=f"✓ Connected to {ip}:{port}!", foreground=THEME['success'])
                         self.tab1_connect_btn.config(state='normal')
                         if self.on_connected_callback:
                             self.on_connected_callback()
@@ -275,7 +276,7 @@ class WirelessUsbTabMixin:
                         return
                     try:
                         self.tab1_connect_btn.config(state='normal')
-                        self.tab1_status_label.config(text="Connection failed.", foreground='#d32f2f')
+                        self.tab1_status_label.config(text="Connection failed.", foreground=THEME['error'])
                         messagebox.showerror(
                             "Wireless Connection Failed",
                             f"Failed to connect to {ip}:{port}:\n\n{err_msg}\n\n"

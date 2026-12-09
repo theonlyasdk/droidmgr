@@ -7,6 +7,7 @@ import shutil
 from pathlib import Path
 from core import DependencyManager, ConfigManager
 from .dpi import setup_window_dpi
+from .theme import enable_dark_title_bar
 
 
 class PreferencesBackupMixin:
@@ -73,6 +74,7 @@ class PreferencesBackupMixin:
     def _add_backup_exclusion(self):
         base_path = '/storage/emulated/0'
         entry_dialog = tk.Toplevel(self.dialog)
+        entry_dialog.withdraw()
         entry_dialog.title("Add Backup Exclusion")
         entry_dialog.transient(self.dialog)
         entry_dialog.resizable(True, False)
@@ -124,6 +126,8 @@ class PreferencesBackupMixin:
         if y + height > screen_height:
             y = max(0, button.winfo_rooty() - height - 4)
         entry_dialog.geometry(f"{width}x{height}+{x}+{y}")
+        enable_dark_title_bar(entry_dialog, update_idle=True)
+        entry_dialog.deiconify()
         entry_dialog.grab_set()
         path_entry.focus_set()
 

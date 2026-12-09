@@ -104,14 +104,14 @@ class MiscCardsMixin:
         ttk.Entry(disp2, textvariable=self.density_var, width=20).grid(row=0, column=1, sticky='w', padx=10, pady=4)
         ttk.Button(disp2, text="Apply Density", command=self._apply_density).grid(row=0, column=2, sticky='w', padx=2, pady=4)
         ttk.Button(disp2, text="Reset Default", command=lambda: self._apply_option('density', 'reset')).grid(row=0, column=3, sticky='w', padx=2, pady=4)
-        self.density_lbl = ttk.Label(disp2, text="", font=('Segoe UI', 8, 'italic'), foreground="#666666")
+        self.density_lbl = ttk.Label(disp2, text="", font=('Segoe UI', 8, 'italic'), foreground="#9d9d9d")
         self.density_lbl.grid(row=0, column=4, sticky='w', padx=10, pady=4)
 
         ttk.Label(disp2, text="Display Size (wm size):").grid(row=1, column=0, sticky='w', pady=4)
         ttk.Entry(disp2, textvariable=self.size_var, width=20).grid(row=1, column=1, sticky='w', padx=10, pady=4)
         ttk.Button(disp2, text="Apply Size", command=self._apply_size).grid(row=1, column=2, sticky='w', padx=2, pady=4)
         ttk.Button(disp2, text="Reset Default", command=lambda: self._apply_option('size', 'reset')).grid(row=1, column=3, sticky='w', padx=2, pady=4)
-        self.size_lbl = ttk.Label(disp2, text="", font=('Segoe UI', 8, 'italic'), foreground="#666666")
+        self.size_lbl = ttk.Label(disp2, text="", font=('Segoe UI', 8, 'italic'), foreground="#9d9d9d")
         self.size_lbl.grid(row=1, column=4, sticky='w', padx=10, pady=4)
 
         # 5. Multi-User Manager Card

@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
 from .dpi import scale_size
+from .theme import THEME
 from .tile_assets import find_asset, load_scaled_icon
 from .tile_render import _TileRenderMixin
 from .tile_input import _TileInputMixin
@@ -88,7 +89,7 @@ class TileGrid(_TileRenderMixin, _TileInputMixin, ttk.Frame):
         self._closed = False
 
         self.canvas = tk.Canvas(
-            self, borderwidth=0, highlightthickness=0, background="#ffffff",
+            self, borderwidth=0, highlightthickness=0, background=THEME['field_bg'],
             takefocus=True)
         self.scrollbar = ttk.Scrollbar(self, orient=tk.VERTICAL,
                                        command=self._on_scrollbar)
@@ -97,8 +98,8 @@ class TileGrid(_TileRenderMixin, _TileInputMixin, ttk.Frame):
         self.scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
 
         self._empty_label = ttk.Label(
-            self.canvas, text=empty_text, foreground='gray',
-            background='#ffffff', anchor='center', justify='center')
+            self.canvas, text=empty_text, foreground=THEME['fg_muted'],
+            background=THEME['field_bg'], anchor='center', justify='center')
         self._empty_label.place_forget()
 
         self.canvas.bind('<Configure>', self._on_configure)
