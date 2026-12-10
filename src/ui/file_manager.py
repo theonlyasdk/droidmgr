@@ -1,7 +1,6 @@
 import posixpath
 import copy
 import sys
-import time
 import tkinter as tk
 from collections import OrderedDict
 from pathlib import Path
@@ -103,8 +102,10 @@ class FileManager(_FileListingMixin, _FileGridMixin, _FileOpsMixin):
         self._nav_history = []
         self._nav_index = -1
         self._nav_pending_index = None
-        self._last_xbutton_ts = 0.0
-        self._xbutton_subclasses = []
+        self._xb_poll_job = None
+        self._xb_primed = False
+        self._xb1_down = False
+        self._xb2_down = False
 
         self._create_widgets()
         self._bind_mouse_navigation()
@@ -387,21 +388,6 @@ class FileManager(_FileListingMixin, _FileGridMixin, _FileOpsMixin):
         else:
             self.up_btn.config(state=tk.NORMAL)
 
-    def _trigger_mouse_nav(self, direction: str):
-        now = time.monotonic()
-        if now - self._last_xbutton_ts < 0.08:
-            return
-        self._last_xbutton_ts = now
-        try:
-            if not self.frame.winfo_exists() or not self.frame.winfo_ismapped():
-                return
-        except Exception:
-            return
-        if direction == 'back':
-            self._go_back()
-        elif direction == 'forward':
-            self._go_forward()
-
     def _bind_mouse_navigation(self):
         """Support mouse Back/Forward side buttons and Alt+Left/Right."""
         for widget in (self.frame, self.file_tree, self.file_grid.canvas):
@@ -412,118 +398,105 @@ class FileManager(_FileListingMixin, _FileGridMixin, _FileOpsMixin):
                 widget.bind('<Button-9>', lambda e: (self._go_forward(), 'break')[1], add='+')
 
         if sys.platform.startswith('win'):
-            self.frame.after_idle(self._install_win32_xbutton_subclasses)
-            self.frame.bind('<Map>', lambda _e: self._install_win32_xbutton_subclasses(), add='+')
+            self.frame.bind('<Map>', lambda _e: self._start_xbutton_poll(), add='+')
+            self.frame.bind('<Unmap>', lambda _e: self._stop_xbutton_poll(), add='+')
+            self.frame.bind('<Destroy>', self._on_frame_destroy_nav, add='+')
+            if self.frame.winfo_ismapped():
+                self._start_xbutton_poll()
 
-    def _install_win32_xbutton_subclasses(self):
-        """Intercept WM_XBUTTONDOWN/WM_APPCOMMAND on Files tab HWNDs (Tk swallows them)."""
-        if not sys.platform.startswith('win'):
-            return
-        try:
-            if not self.frame.winfo_exists():
-                return
-            import ctypes
-            from ctypes import wintypes
-
-            comctl32 = ctypes.WinDLL('comctl32')
-            SUBCLASSPROC = ctypes.WINFUNCTYPE(
-                ctypes.c_ssize_t,
-                wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM,
-                ctypes.c_size_t, ctypes.c_size_t,
-            )
-            comctl32.SetWindowSubclass.argtypes = (
-                wintypes.HWND, SUBCLASSPROC, ctypes.c_size_t, ctypes.c_size_t)
-            comctl32.SetWindowSubclass.restype = wintypes.BOOL
-            comctl32.RemoveWindowSubclass.argtypes = (
-                wintypes.HWND, SUBCLASSPROC, ctypes.c_size_t)
-            comctl32.RemoveWindowSubclass.restype = wintypes.BOOL
-            comctl32.DefSubclassProc.argtypes = (
-                wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
-            comctl32.DefSubclassProc.restype = ctypes.c_ssize_t
-        except Exception:
-            return
-
-        uid = 0x444D4752  # 'DMGR'
-        WM_NCDESTROY = 0x0082
-        WM_XBUTTONDOWN = 0x020B
-        WM_APPCOMMAND = 0x0319
-
-        def _collect_widgets(root_widget):
-            out = [root_widget]
-            try:
-                for child in root_widget.winfo_children():
-                    out.extend(_collect_widgets(child))
-            except Exception:
-                pass
-            return out
-
-        def _subclass_widget(widget):
-            try:
-                hwnd_raw = widget.winfo_id()
-                if not hwnd_raw:
-                    return
-                hwnd = int(hwnd_raw, 16) if isinstance(hwnd_raw, str) else int(hwnd_raw)
-            except Exception:
-                return
-            if not hwnd or any(h == hwnd for h, _ in self._xbutton_subclasses):
-                return
-
-            def _proc(h, msg, wparam, lparam, u_id, _ref):
-                if msg == WM_XBUTTONDOWN:
-                    xbtn = (wparam >> 16) & 0xFFFF
-                    if xbtn == 1:
-                        self.frame.after(0, lambda: self._trigger_mouse_nav('back'))
-                        return 1
-                    if xbtn == 2:
-                        self.frame.after(0, lambda: self._trigger_mouse_nav('forward'))
-                        return 1
-                elif msg == WM_APPCOMMAND:
-                    cmd = (lparam >> 16) & 0x0FFF
-                    if cmd == 1:
-                        self.frame.after(0, lambda: self._trigger_mouse_nav('back'))
-                        return 1
-                    if cmd == 2:
-                        self.frame.after(0, lambda: self._trigger_mouse_nav('forward'))
-                        return 1
-                elif msg == WM_NCDESTROY:
-                    try:
-                        comctl32.RemoveWindowSubclass(h, cb, u_id)
-                    except Exception:
-                        pass
-                return comctl32.DefSubclassProc(h, msg, wparam, lparam)
-
-            cb = SUBCLASSPROC(_proc)
-            try:
-                if comctl32.SetWindowSubclass(wintypes.HWND(hwnd), cb, uid, 0):
-                    self._xbutton_subclasses.append((hwnd, cb))
-            except Exception:
-                pass
-
-        for w in _collect_widgets(self.frame):
-            _subclass_widget(w)
-        try:
-            self.frame.bind('<Destroy>', self._remove_win32_xbutton_subclasses, add='+')
-        except Exception:
-            pass
-
-    def _remove_win32_xbutton_subclasses(self, event=None):
+    def _on_frame_destroy_nav(self, event=None):
         if event is not None and event.widget is not self.frame:
             return
-        if not self._xbutton_subclasses:
+        self._stop_xbutton_poll()
+
+    def _start_xbutton_poll(self):
+        if not sys.platform.startswith('win') or self._xb_poll_job is not None:
             return
+        self._xb_primed = False
+        self._xb1_down = False
+        self._xb2_down = False
+        try:
+            self._xb_poll_job = self.frame.after(35, self._poll_win32_xbuttons)
+        except Exception:
+            self._xb_poll_job = None
+
+    def _stop_xbutton_poll(self):
+        job, self._xb_poll_job = self._xb_poll_job, None
+        self._xb_primed = False
+        self._xb1_down = False
+        self._xb2_down = False
+        if job is not None:
+            try:
+                self.frame.after_cancel(job)
+            except Exception:
+                pass
+
+    def _poll_win32_xbuttons(self):
+        """Poll VK_XBUTTON1/2 safely from the Tk thread (no Win32 WndProc hook).
+
+        Tk's C event loop releases the GIL across DispatchMessage, so ctypes
+        WNDPROC subclass callbacks calling back into Tk can trigger fatal
+        PyEval_RestoreThread crashes; GetAsyncKeyState avoids any callback.
+        """
+        self._xb_poll_job = None
+        try:
+            if not self.frame.winfo_exists() or not self.frame.winfo_ismapped():
+                self._xb_primed = False
+                return
+        except Exception:
+            return
+
         try:
             import ctypes
             from ctypes import wintypes
-            comctl32 = ctypes.WinDLL('comctl32')
-            uid = 0x444D4752
-            for hwnd, cb in self._xbutton_subclasses:
-                try:
-                    comctl32.RemoveWindowSubclass(wintypes.HWND(hwnd), cb, uid)
-                except Exception:
-                    pass
+
+            user32 = ctypes.windll.user32
+            top = self.frame.winfo_toplevel()
+            top_raw = top.winfo_id()
+            top_hwnd = int(top_raw, 16) if isinstance(top_raw, str) else int(top_raw)
+            outer_hwnd = user32.GetAncestor(wintypes.HWND(top_hwnd), 2) or user32.GetParent(wintypes.HWND(top_hwnd)) or top_hwnd
+            fg_hwnd = user32.GetForegroundWindow()
+
+            if fg_hwnd not in (top_hwnd, outer_hwnd):
+                self._xb_primed = False
+                self._xb1_down = False
+                self._xb2_down = False
+            else:
+                # 0x05 = VK_XBUTTON1 (Back), 0x06 = VK_XBUTTON2 (Forward)
+                s1 = user32.GetAsyncKeyState(0x05)
+                s2 = user32.GetAsyncKeyState(0x06)
+                d1 = bool(s1 & 0x8000)
+                d2 = bool(s2 & 0x8000)
+                if not self._xb_primed:
+                    self._xb_primed = True
+                    self._xb1_down = d1
+                    self._xb2_down = d2
+                else:
+                    fired_back = (d1 and not self._xb1_down) or (bool(s1 & 0x0001) and not self._xb1_down)
+                    fired_fwd = (d2 and not self._xb2_down) or (bool(s2 & 0x0001) and not self._xb2_down)
+                    self._xb1_down = d1
+                    self._xb2_down = d2
+
+                    if fired_back or fired_fwd:
+                        pt = wintypes.POINT()
+                        if user32.GetCursorPos(ctypes.byref(pt)):
+                            fx = self.frame.winfo_rootx()
+                            fy = self.frame.winfo_rooty()
+                            fw = self.frame.winfo_width()
+                            fh = self.frame.winfo_height()
+                            if fx <= pt.x < fx + fw and fy <= pt.y < fy + fh:
+                                if fired_back:
+                                    self._go_back()
+                                elif fired_fwd:
+                                    self._go_forward()
         except Exception:
             pass
-        self._xbutton_subclasses.clear()
+
+        try:
+            if self.frame.winfo_exists() and self.frame.winfo_ismapped():
+                self._xb_poll_job = self.frame.after(35, self._poll_win32_xbuttons)
+        except Exception:
+            self._xb_poll_job = None
 
     def _on_file_double_click(self, event):
         if getattr(self, '_loading', False):
