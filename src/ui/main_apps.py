@@ -1,5 +1,6 @@
 """MainWindow mixin: Applications tab, filter, TileGrid view, sorting."""
 
+from collections import OrderedDict
 import threading
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
@@ -19,13 +20,16 @@ class _AppsTabMixin:
         self._apps_data = []
         self._filtered_apps = []
         self._app_tree_items = {}
-        self._app_icon_cache = {}
+        self._app_icon_cache = OrderedDict()
         self._app_icon_cache_device = None
+        self._app_icon_missing = set()
         self._app_icon_loading = set()
         self._default_app_icon = None
         self._icon_pending_packages = []
+        self._icon_visible_order = []
+        self._icon_visible_snapshot = set()
         self._icon_lock = threading.Lock()
-        self._icon_worker_active = False
+        self._icon_worker_active = 0
 
         # Applications filter and view switch toolbar
         app_toolbar = ttk.Frame(tab)

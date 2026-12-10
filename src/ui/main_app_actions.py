@@ -16,6 +16,7 @@ from .apk_install_progress import APKInstallProgressDialog, format_elapsed
 from .uninstall_options import UninstallOptionsDialog
 from .main_utils import (_is_clear_denied, _CLEAR_DENIED_MESSAGE,
     _looks_like_system_package)
+from .dark_menu import DarkMenu
 
 
 _APK_EXTENSIONS = ('.apk',)
@@ -661,16 +662,16 @@ class _AppActionsMixin:
         pkgs = self._get_selected_packages()
         if not pkgs:
             return
-        menu = tk.Menu(self.root, tearoff=0)
-        menu.add_command(label="App Details", command=self._show_app_info)
+        menu = DarkMenu(self.root, tearoff=0)
+        menu.add_command(label="App Details", command=self._show_app_info, icon="info")
         menu.add_separator()
-        menu.add_command(label="Start App", command=self._start_app)
-        menu.add_command(label="Stop App", command=self._stop_app)
-        menu.add_command(label="Extract APK...", command=self._extract_apk)
-        menu.add_command(label="Save App Icon...", command=self._save_app_icon)
-        menu.add_command(label="Clear Cache", command=self._clear_app_cache)
+        menu.add_command(label="Start App", command=self._start_app, icon="play")
+        menu.add_command(label="Stop App", command=self._stop_app, icon="square")
+        menu.add_command(label="Extract APK...", command=self._extract_apk, icon="package")
+        menu.add_command(label="Save App Icon...", command=self._save_app_icon, icon="image")
+        menu.add_command(label="Clear Cache", command=self._clear_app_cache, icon="eraser")
         menu.add_separator()
-        menu.add_command(label="Uninstall App", command=self._uninstall_app)
+        menu.add_command(label="Uninstall App", command=self._uninstall_app, icon="trash-2")
         try:
             menu.tk_popup(event.x_root, event.y_root)
         finally:

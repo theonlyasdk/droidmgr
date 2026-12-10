@@ -23,13 +23,14 @@ class _TileInputMixin:
 
     def _order(self, keys):
         """Keys in grid order."""
-        pos = {k: i for i, k in enumerate(self._keys)}
-        return sorted(keys, key=lambda k: pos.get(k, len(pos)))
+        pos = self._key_to_idx
+        fallback = len(self._keys)
+        return sorted(keys, key=lambda k: pos.get(k, fallback))
 
     def _pick(self, key: Optional[str], mode: str = "single"):
         if getattr(self, '_skeleton', False):
             return
-        if key is None or key not in self._keys:
+        if key is None or key not in self._key_to_idx:
             if mode == "single":
                 self._selected = []
                 self._anchor = None
@@ -44,17 +45,16 @@ class _TileInputMixin:
                 sel.add(key)
             self._selected = self._order(sel)
             self._focus = key
-            if self._anchor not in self._keys:
+            if self._anchor not in self._key_to_idx:
                 self._anchor = key
         elif mode == "range":
-            if self._anchor not in self._keys:
-                self._anchor = self._focus if self._focus in self._keys else key
+            if self._anchor not in self._key_to_idx:
+                self._anchor = self._focus if self._focus in self._key_to_idx else key
             anchor = self._anchor
-            try:
-                lo = self._keys.index(anchor)
-                hi = self._keys.index(key)
-            except ValueError:
-                lo = hi = self._keys.index(key)
+            lo = self._key_to_idx.get(anchor)
+            hi = self._key_to_idx.get(key)
+            if lo is None:
+                lo = hi
             if lo > hi:
                 lo, hi = hi, lo
             self._selected = self._keys[lo:hi + 1]
@@ -104,6 +104,7 @@ class _TileInputMixin:
             self.canvas.yview(*args)
         except Exception:
             return
+        self._sync_viewport()
         self._schedule_visible_notify()
 
     def _on_wheel(self, event):
@@ -111,6 +112,7 @@ class _TileInputMixin:
             self.canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
         except Exception:
             return
+        self._sync_viewport()
         self._schedule_visible_notify()
         return "break"
 
@@ -119,6 +121,7 @@ class _TileInputMixin:
             self.canvas.yview_scroll(-1, "units")
         except Exception:
             pass
+        self._sync_viewport()
         self._schedule_visible_notify()
         return "break"
 
@@ -127,6 +130,7 @@ class _TileInputMixin:
             self.canvas.yview_scroll(1, "units")
         except Exception:
             pass
+        self._sync_viewport()
         self._schedule_visible_notify()
         return "break"
 
@@ -273,11 +277,29 @@ class _TileInputMixin:
         x0, y0 = self._band_start
         x1, x2 = (x0, cx) if x0 <= cx else (cx, x0)
         y1, y2 = (y0, cy) if y0 <= cy else (cy, y0)
-        try:
-            hits = self.canvas.find_enclosed(x1, y1, x2, y2)
-        except Exception:
+        if not self._keys:
             return
-        boxed = [self._item_key[i] for i in hits if i in self._item_key]
+        cols = max(1, self._cols)
+        tile_w = self._tile_w()
+        tile_h = self._tile_h()
+        margin = self._margin()
+        total_rows = (len(self._keys) + cols - 1) // cols
+        first_row = max(0, int((y1 - margin) // tile_h))
+        last_row = min(total_rows - 1, int((y2 - margin) // tile_h))
+        boxed = []
+        for row in range(first_row, last_row + 1):
+            ty1 = margin + row * tile_h
+            ty2 = ty1 + tile_h - 6
+            if ty2 < y1 or ty1 > y2:
+                continue
+            for col in range(cols):
+                idx = row * cols + col
+                if idx >= len(self._keys):
+                    break
+                tx1 = margin + col * tile_w
+                tx2 = tx1 + tile_w - 6
+                if tx2 >= x1 and tx1 <= x2:
+                    boxed.append(self._keys[idx])
         if not boxed:
             shift, ctrl = self._mods(event)
             if not shift and not ctrl:
@@ -326,8 +348,10 @@ class _TileInputMixin:
 
     def _focus_index(self):
         focus = self.get_focused()
-        if focus in self._keys:
-            return self._keys.index(focus)
+        if focus is not None:
+            idx = self._key_to_idx.get(focus)
+            if idx is not None:
+                return idx
         return 0 if self._keys else -1
 
     def _move(self, dx: int, dy: int, extend: bool = False):

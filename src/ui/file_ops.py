@@ -9,6 +9,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import ttk, filedialog, messagebox, simpledialog
 from .file_dialogs import FolderSelectorDialog
+from .dark_menu import DarkMenu
 
 # Small, likely-text files offered remote editing (pull/edit/watch/push round trip).
 _EDITABLE_EXTENSIONS = ('.txt', '.xml', '.json', '.log', '.ini', '.cfg',
@@ -328,11 +329,11 @@ class _FileOpsMixin:
 
     def _popup_context_menu(self, x_root, y_root):
         """Build and show the file context menu once, shared by list and grid."""
-        menu = tk.Menu(self.frame, tearoff=0)
+        menu = DarkMenu(self.frame, tearoff=0)
 
         # Copy items at the top
-        menu.add_command(label="Copy Full Path", command=self._context_copy_full_path)
-        menu.add_command(label="Copy Filename", command=self._context_copy_filename)
+        menu.add_command(label="Copy Full Path", command=self._context_copy_full_path, icon="copy")
+        menu.add_command(label="Copy Filename", command=self._context_copy_filename, icon="copy")
 
         menu.add_separator()
 
@@ -347,18 +348,18 @@ class _FileOpsMixin:
         selected_info = self._context_selection_info()
         edit_state = tk.NORMAL if self._is_editable_file(selected_info) else tk.DISABLED
 
-        menu.add_command(label="Download", command=self._download_file, state=download_state)
-        menu.add_command(label="Upload", command=self._upload_file, state=upload_state)
-        menu.add_command(label="New Folder", command=self._create_folder, state=upload_state)
+        menu.add_command(label="Download", command=self._download_file, state=download_state, icon="download")
+        menu.add_command(label="Upload", command=self._upload_file, state=upload_state, icon="upload")
+        menu.add_command(label="New Folder", command=self._create_folder, state=upload_state, icon="folder-plus")
 
 
         menu.add_separator()
 
-        menu.add_command(label="Edit...", command=self._edit_file, state=edit_state)
-        menu.add_command(label="Rename", command=self._rename_file, state=write_state)
-        menu.add_command(label="Copy To...", command=self._copy_file, state=download_state)
-        menu.add_command(label="Move To...", command=self._move_file, state=write_state)
-        menu.add_command(label="Delete", command=self._delete_file, state=write_state)
+        menu.add_command(label="Edit...", command=self._edit_file, state=edit_state, icon="pencil")
+        menu.add_command(label="Rename", command=self._rename_file, state=write_state, icon="pencil")
+        menu.add_command(label="Copy To...", command=self._copy_file, state=download_state, icon="copy")
+        menu.add_command(label="Move To...", command=self._move_file, state=write_state, icon="folder-input")
+        menu.add_command(label="Delete", command=self._delete_file, state=write_state, icon="trash-2")
 
         watch_key = None
         if selected_info is not None and self.selected_device:
@@ -366,7 +367,8 @@ class _FileOpsMixin:
         if watch_key in getattr(self, '_edit_watches', {}):
             menu.add_command(
                 label=f"Stop Watching '{selected_info.get('name')}'",
-                command=lambda key=watch_key: self._stop_edit_watch(key))
+                command=lambda key=watch_key: self._stop_edit_watch(key),
+                icon="square")
 
         try:
             menu.tk_popup(x_root, y_root)

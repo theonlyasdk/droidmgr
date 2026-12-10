@@ -13,6 +13,7 @@ from .logcat_filter import (
 )
 from .logcat_stream import LogcatStreamMixin
 from .theme import THEME
+from .dark_menu import DarkMenu
 
 
 class LogcatView(LogcatStreamMixin, LogcatFilterMixin):
@@ -116,16 +117,16 @@ class LogcatView(LogcatStreamMixin, LogcatFilterMixin):
         self.log_text.tag_configure('F', foreground=THEME['error'], font=('Monospace', 9, 'bold'))
 
         # Right-click context menu
-        self.log_menu = tk.Menu(self.log_text, tearoff=0)
-        self.log_menu.add_command(label="Copy", command=self._copy_selection)
-        self.log_menu.add_command(label="Copy All", command=self._copy_all)
+        self.log_menu = DarkMenu(self.log_text, tearoff=0)
+        self.log_menu.add_command(label="Copy", command=self._copy_selection, icon="copy")
+        self.log_menu.add_command(label="Copy All", command=self._copy_all, icon="copy")
         self.log_menu.add_command(label="Select All", command=self._select_all)
         self.log_menu.add_separator()
-        self.log_menu.add_command(label="Pause", command=self._toggle_pause)
+        self.log_menu.add_command(label="Pause", command=self._toggle_pause, icon="pause")
         self._pause_menu_index = self.log_menu.index('end')
-        self.log_menu.add_command(label="Export...", command=self._export)
+        self.log_menu.add_command(label="Export...", command=self._export, icon="download")
         self.log_menu.add_separator()
-        self.log_menu.add_command(label="Clear", command=self.clear)
+        self.log_menu.add_command(label="Clear", command=self.clear, icon="eraser")
         self.log_text.bind('<Button-3>', self._show_log_menu)
 
     # -- view helpers -----------------------------------------------------
@@ -208,7 +209,8 @@ class LogcatView(LogcatStreamMixin, LogcatFilterMixin):
         try:
             self.log_menu.entryconfig(
                 self._pause_menu_index,
-                label="Resume" if self.paused else "Pause")
+                label="Resume" if self.paused else "Pause",
+                icon="play" if self.paused else "pause")
             self.log_menu.tk_popup(event.x_root, event.y_root)
         finally:
             self.log_menu.grab_release()

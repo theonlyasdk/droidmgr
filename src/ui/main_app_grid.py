@@ -23,7 +23,7 @@ class _AppGridMixin:
             pkg = app['package']
             name = app.get('name') or pkg.split('.')[-1]
             items.append((pkg, name))
-            icon = self._app_icon_cache.get(pkg, self._default_app_icon)
+            icon = self._app_icon_cache.get(pkg)
             if icon is not None:
                 icons[pkg] = icon
         self.app_grid.set_default_icon(self._default_app_icon)
@@ -44,20 +44,11 @@ class _AppGridMixin:
         if not getattr(self, '_filtered_apps', None):
             return
         visible = self._visible_grid_packages()
-        # Workers read this snapshot instead of calling the Tk widget itself.
-        self._icon_visible_snapshot = set(visible)
-        to_load = [p for p in visible if p not in self._app_icon_cache and p not in self._app_icon_loading]
-        if to_load:
-            self._load_app_icons_async(to_load)
+        self._request_viewport_icons(visible)
 
     def _on_grid_visible(self, keys):
         if self.app_view_mode_var.get() == "grid" and self._is_apps_tab_visible():
-            # Full viewport of the moment; keeps worker priority in sync.
-            self._icon_visible_snapshot = set(keys)
-            to_load = [p for p in keys
-                       if p not in self._app_icon_cache and p not in self._app_icon_loading]
-            if to_load:
-                self._load_app_icons_async(to_load)
+            self._request_viewport_icons(keys)
 
     def _on_grid_select(self, packages):
         if packages:
@@ -123,11 +114,7 @@ class _AppGridMixin:
             self._hide_apps_loading()
             return
         if self._app_icon_cache_device != self.selected_device:
-            self._app_icon_cache.clear()
-            self._app_icon_loading.clear()
-            if hasattr(self, '_icon_pending_packages'):
-                with self._icon_lock:
-                    self._icon_pending_packages.clear()
+            self._clear_app_icon_memory()
             self._app_icon_cache_device = self.selected_device
             self._icon_extract_generation = getattr(self, '_icon_extract_generation', 0) + 1
         

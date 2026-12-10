@@ -1,5 +1,7 @@
 import posixpath
 import copy
+import sys
+import time
 import tkinter as tk
 from collections import OrderedDict
 from pathlib import Path
@@ -12,6 +14,7 @@ from .file_dialogs import FileDetailsDialog
 from .file_listing import _FileListingMixin
 from .file_gridview import _FileGridMixin
 from .file_ops import _FileOpsMixin
+from .dark_menu import DarkMenu
 
 # Storage-bar fill colors by how much of the storage is already used.
 _USAGE_COLORS = (
@@ -96,8 +99,15 @@ class FileManager(_FileListingMixin, _FileGridMixin, _FileOpsMixin):
         self._edit_watches = {}
         # Path whose summary-strip numbers are currently showing.
         self._size_path = None
+        # Back/forward navigation stack for mouse buttons and toolbar arrows.
+        self._nav_history = []
+        self._nav_index = -1
+        self._nav_pending_index = None
+        self._last_xbutton_ts = 0.0
+        self._xbutton_subclasses = []
 
         self._create_widgets()
+        self._bind_mouse_navigation()
 
     def _create_widgets(self):
         # Summary strip: best-effort du/df stats for the current directory.
@@ -123,8 +133,12 @@ class FileManager(_FileListingMixin, _FileGridMixin, _FileOpsMixin):
         nav_frame = ttk.Frame(self.frame)
         nav_frame.pack(fill=tk.X, padx=5, pady=5)
         
-        # Up button on the left
-        self.up_btn = ttk.Button(nav_frame, text="↑ Up", command=self._go_up_level)
+        # Back / Forward / Up navigation buttons on the left
+        self.back_btn = ttk.Button(nav_frame, text="←", width=3, command=self._go_back, state=tk.DISABLED)
+        self.back_btn.pack(side=tk.LEFT, padx=(2, 1))
+        self.fwd_btn = ttk.Button(nav_frame, text="→", width=3, command=self._go_forward, state=tk.DISABLED)
+        self.fwd_btn.pack(side=tk.LEFT, padx=(1, 2))
+        self.up_btn = ttk.Button(nav_frame, text="↑ Up", width=0, command=self._go_up_level)
         self.up_btn.pack(side=tk.LEFT, padx=2)
         
         ttk.Label(nav_frame, text="Path:").pack(side=tk.LEFT, padx=2)
@@ -133,11 +147,11 @@ class FileManager(_FileListingMixin, _FileGridMixin, _FileOpsMixin):
         self.path_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=2)
         self.path_entry.bind('<Return>', lambda e: self._navigate_to_path())
 
-        self.go_btn = ttk.Button(nav_frame, text="Go", command=self._navigate_to_path)
+        self.go_btn = ttk.Button(nav_frame, text="Go", width=0, command=self._navigate_to_path)
         self.go_btn.pack(side=tk.LEFT, padx=2)
 
         # Pin the current path, and a drop-down with favorites + history.
-        self.pin_btn = ttk.Button(nav_frame, text='★ Pin', command=self._toggle_pin_current)
+        self.pin_btn = ttk.Button(nav_frame, text='★ Pin', width=0, command=self._toggle_pin_current)
         self.pin_btn.pack(side=tk.LEFT, padx=2)
         self.path_menu_btn = ttk.Button(nav_frame, text='▾', width=3,
                                         command=self._show_path_menu)
@@ -235,6 +249,9 @@ class FileManager(_FileListingMixin, _FileGridMixin, _FileOpsMixin):
             self._last_rendered_path = None
             self._cancel_all_edit_watches()
             self._size_path = None
+            self._nav_history = []
+            self._nav_index = -1
+            self._nav_pending_index = None
         self.selected_device = device_id
         if not device_id:
             self._finish_loading()
@@ -242,6 +259,7 @@ class FileManager(_FileListingMixin, _FileGridMixin, _FileOpsMixin):
             self._size_total_var.set('Total: —')
             self._size_free_var.set('Free: —')
             self.file_grid.set_empty_text("This folder is empty")
+            self._update_navigation_buttons()
             self._update_selection_buttons()
             return
 
@@ -276,6 +294,7 @@ class FileManager(_FileListingMixin, _FileGridMixin, _FileOpsMixin):
 
         if new_path != self.current_path:
             self.previous_path = self.current_path
+        self._nav_pending_index = None
         self.current_path = new_path
         self.path_var.set(self.current_path)
         self.refresh()
@@ -291,6 +310,7 @@ class FileManager(_FileListingMixin, _FileGridMixin, _FileOpsMixin):
             path = self.current_path.rstrip('/')
             # Remember where we came from so a denied parent can bounce back.
             self.previous_path = self.current_path
+            self._nav_pending_index = None
             if '/' in path:
                 parent = path.rsplit('/', 1)[0] + '/'
                 if not parent: parent = "/"
@@ -306,14 +326,204 @@ class FileManager(_FileListingMixin, _FileGridMixin, _FileOpsMixin):
         except Exception as e:
             self._show_error("Navigation Error", f"Could not navigate up: {e}")
 
+    def _go_back(self, _event=None):
+        if getattr(self, '_loading', False) or not self.selected_device:
+            return
+        if self._nav_index <= 0:
+            return
+        target = self._nav_index - 1
+        self.previous_path = self.current_path
+        self._nav_pending_index = target
+        self.current_path = self._nav_history[target]
+        self.path_var.set(self.current_path)
+        self.refresh()
+
+    def _go_forward(self, _event=None):
+        if getattr(self, '_loading', False) or not self.selected_device:
+            return
+        if self._nav_index < 0 or self._nav_index >= len(self._nav_history) - 1:
+            return
+        target = self._nav_index + 1
+        self.previous_path = self.current_path
+        self._nav_pending_index = target
+        self.current_path = self._nav_history[target]
+        self.path_var.set(self.current_path)
+        self.refresh()
+
+    def _record_nav_history(self, path: str):
+        if not path:
+            return
+        pending = self._nav_pending_index
+        self._nav_pending_index = None
+        if pending is not None and 0 <= pending < len(self._nav_history):
+            if self._nav_history[pending] == path:
+                self._nav_index = pending
+                return
+        if not self._nav_history:
+            self._nav_history = [path]
+            self._nav_index = 0
+        elif self._nav_history[self._nav_index] != path:
+            del self._nav_history[self._nav_index + 1:]
+            self._nav_history.append(path)
+            if len(self._nav_history) > 50:
+                del self._nav_history[:len(self._nav_history) - 50]
+            self._nav_index = len(self._nav_history) - 1
+
     def _update_navigation_buttons(self):
         if getattr(self, '_loading', False):
+            self.back_btn.config(state=tk.DISABLED)
+            self.fwd_btn.config(state=tk.DISABLED)
             self.up_btn.config(state=tk.DISABLED)
             return
-        if self.current_path == "/":
+        can_back = bool(self.selected_device and self._nav_index > 0)
+        can_fwd = bool(
+            self.selected_device
+            and 0 <= self._nav_index < len(self._nav_history) - 1
+        )
+        self.back_btn.config(state=tk.NORMAL if can_back else tk.DISABLED)
+        self.fwd_btn.config(state=tk.NORMAL if can_fwd else tk.DISABLED)
+        if not self.selected_device or self.current_path == "/":
             self.up_btn.config(state=tk.DISABLED)
         else:
             self.up_btn.config(state=tk.NORMAL)
+
+    def _trigger_mouse_nav(self, direction: str):
+        now = time.monotonic()
+        if now - self._last_xbutton_ts < 0.08:
+            return
+        self._last_xbutton_ts = now
+        try:
+            if not self.frame.winfo_exists() or not self.frame.winfo_ismapped():
+                return
+        except Exception:
+            return
+        if direction == 'back':
+            self._go_back()
+        elif direction == 'forward':
+            self._go_forward()
+
+    def _bind_mouse_navigation(self):
+        """Support mouse Back/Forward side buttons and Alt+Left/Right."""
+        for widget in (self.frame, self.file_tree, self.file_grid.canvas):
+            widget.bind('<Alt-Left>', lambda e: (self._go_back(), 'break')[1], add='+')
+            widget.bind('<Alt-Right>', lambda e: (self._go_forward(), 'break')[1], add='+')
+            if not sys.platform.startswith('win'):
+                widget.bind('<Button-8>', lambda e: (self._go_back(), 'break')[1], add='+')
+                widget.bind('<Button-9>', lambda e: (self._go_forward(), 'break')[1], add='+')
+
+        if sys.platform.startswith('win'):
+            self.frame.after_idle(self._install_win32_xbutton_subclasses)
+            self.frame.bind('<Map>', lambda _e: self._install_win32_xbutton_subclasses(), add='+')
+
+    def _install_win32_xbutton_subclasses(self):
+        """Intercept WM_XBUTTONDOWN/WM_APPCOMMAND on Files tab HWNDs (Tk swallows them)."""
+        if not sys.platform.startswith('win'):
+            return
+        try:
+            if not self.frame.winfo_exists():
+                return
+            import ctypes
+            from ctypes import wintypes
+
+            comctl32 = ctypes.WinDLL('comctl32')
+            SUBCLASSPROC = ctypes.WINFUNCTYPE(
+                ctypes.c_ssize_t,
+                wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM,
+                ctypes.c_size_t, ctypes.c_size_t,
+            )
+            comctl32.SetWindowSubclass.argtypes = (
+                wintypes.HWND, SUBCLASSPROC, ctypes.c_size_t, ctypes.c_size_t)
+            comctl32.SetWindowSubclass.restype = wintypes.BOOL
+            comctl32.RemoveWindowSubclass.argtypes = (
+                wintypes.HWND, SUBCLASSPROC, ctypes.c_size_t)
+            comctl32.RemoveWindowSubclass.restype = wintypes.BOOL
+            comctl32.DefSubclassProc.argtypes = (
+                wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+            comctl32.DefSubclassProc.restype = ctypes.c_ssize_t
+        except Exception:
+            return
+
+        uid = 0x444D4752  # 'DMGR'
+        WM_NCDESTROY = 0x0082
+        WM_XBUTTONDOWN = 0x020B
+        WM_APPCOMMAND = 0x0319
+
+        def _collect_widgets(root_widget):
+            out = [root_widget]
+            try:
+                for child in root_widget.winfo_children():
+                    out.extend(_collect_widgets(child))
+            except Exception:
+                pass
+            return out
+
+        def _subclass_widget(widget):
+            try:
+                hwnd_raw = widget.winfo_id()
+                if not hwnd_raw:
+                    return
+                hwnd = int(hwnd_raw, 16) if isinstance(hwnd_raw, str) else int(hwnd_raw)
+            except Exception:
+                return
+            if not hwnd or any(h == hwnd for h, _ in self._xbutton_subclasses):
+                return
+
+            def _proc(h, msg, wparam, lparam, u_id, _ref):
+                if msg == WM_XBUTTONDOWN:
+                    xbtn = (wparam >> 16) & 0xFFFF
+                    if xbtn == 1:
+                        self.frame.after(0, lambda: self._trigger_mouse_nav('back'))
+                        return 1
+                    if xbtn == 2:
+                        self.frame.after(0, lambda: self._trigger_mouse_nav('forward'))
+                        return 1
+                elif msg == WM_APPCOMMAND:
+                    cmd = (lparam >> 16) & 0x0FFF
+                    if cmd == 1:
+                        self.frame.after(0, lambda: self._trigger_mouse_nav('back'))
+                        return 1
+                    if cmd == 2:
+                        self.frame.after(0, lambda: self._trigger_mouse_nav('forward'))
+                        return 1
+                elif msg == WM_NCDESTROY:
+                    try:
+                        comctl32.RemoveWindowSubclass(h, cb, u_id)
+                    except Exception:
+                        pass
+                return comctl32.DefSubclassProc(h, msg, wparam, lparam)
+
+            cb = SUBCLASSPROC(_proc)
+            try:
+                if comctl32.SetWindowSubclass(wintypes.HWND(hwnd), cb, uid, 0):
+                    self._xbutton_subclasses.append((hwnd, cb))
+            except Exception:
+                pass
+
+        for w in _collect_widgets(self.frame):
+            _subclass_widget(w)
+        try:
+            self.frame.bind('<Destroy>', self._remove_win32_xbutton_subclasses, add='+')
+        except Exception:
+            pass
+
+    def _remove_win32_xbutton_subclasses(self, event=None):
+        if event is not None and event.widget is not self.frame:
+            return
+        if not self._xbutton_subclasses:
+            return
+        try:
+            import ctypes
+            from ctypes import wintypes
+            comctl32 = ctypes.WinDLL('comctl32')
+            uid = 0x444D4752
+            for hwnd, cb in self._xbutton_subclasses:
+                try:
+                    comctl32.RemoveWindowSubclass(wintypes.HWND(hwnd), cb, uid)
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        self._xbutton_subclasses.clear()
 
     def _on_file_double_click(self, event):
         if getattr(self, '_loading', False):
@@ -333,6 +543,7 @@ class FileManager(_FileListingMixin, _FileGridMixin, _FileOpsMixin):
             
             # Store previous path before navigating
             self.previous_path = self.current_path
+            self._nav_pending_index = None
             
             # Robust path joining
             current = self.current_path.rstrip('/')
@@ -448,23 +659,24 @@ class FileManager(_FileListingMixin, _FileGridMixin, _FileOpsMixin):
         favorites = self._read_path_list('favorites')
         recent = [p for p in self._read_path_list('history') if p not in favorites]
 
-        menu = tk.Menu(self.frame, tearoff=0)
+        menu = DarkMenu(self.frame, tearoff=0)
         if favorites:
             for path in favorites:
-                menu.add_command(label='★ ' + path,
-                                 command=lambda p=path: self._goto_path(p))
+                menu.add_command(label=path,
+                                 command=lambda p=path: self._goto_path(p),
+                                 icon="star")
         else:
             menu.add_command(label='No favorites yet', state=tk.DISABLED)
 
         menu.add_separator()
         if recent:
             for path in recent:
-                menu.add_command(label=path, command=lambda p=path: self._goto_path(p))
+                menu.add_command(label=path, command=lambda p=path: self._goto_path(p), icon="folder")
         else:
             menu.add_command(label='No recent paths yet', state=tk.DISABLED)
 
         menu.add_separator()
-        menu.add_command(label='Clear History', command=self._clear_path_history)
+        menu.add_command(label='Clear History', command=self._clear_path_history, icon="trash-2")
 
         self.path_menu_btn.update_idletasks()
         try:

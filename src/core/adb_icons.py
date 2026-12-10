@@ -102,7 +102,7 @@ class _IconsMixin:
         if not to_fetch or not self._ensure_icon_extractor(device_id):
             return results
 
-        chunk_size = 40
+        chunk_size = 16
         for i in range(0, len(to_fetch), chunk_size):
             if cancel_check and cancel_check():
                 break
@@ -160,17 +160,20 @@ class _IconsMixin:
         cache_token: Optional[str] = None,
         icon_res_ids: Optional[List[int]] = None,
         known_apk_path: Optional[str] = None,
+        skip_extractor: bool = False,
     ) -> Optional[str]:
         """Extract the launcher icon declared in the installed APKs.
 
         Resolves android:icon / android:roundIcon from the binary manifest and
         resources.arsc (the same IDs PackageManager uses), including split APKs
-        and adaptive-icon XML.         Returns a local PNG path, or None.
+        and adaptive-icon XML. Returns a local PNG path, or None.
         """
         archive = None
         try:
             _validate_package(package)
-            self.cleanup_icon_cache(output_dir, max_age_days=7)
+            if not getattr(self, '_icon_cache_cleaned', False):
+                self._icon_cache_cleaned = True
+                self.cleanup_icon_cache(output_dir, max_age_days=7)
             os.makedirs(output_dir, exist_ok=True)
             device_key = hashlib.sha256(device_id.encode('utf-8')).hexdigest()[:10]
             token = cache_token or ''
@@ -180,7 +183,7 @@ class _IconsMixin:
                 return local_icon_path
 
             # Fast path: Use on-device PackageManager via app_process
-            if self._ensure_icon_extractor(device_id):
+            if not skip_extractor and self._ensure_icon_extractor(device_id):
                 try:
                     cmd = [
                         'shell',

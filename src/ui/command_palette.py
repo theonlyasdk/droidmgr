@@ -96,7 +96,6 @@ class CommandPaletteDialog(tk.Toplevel):
 
         setup_window_dpi(self, base_width=440, base_height=340,
                          min_width=420, min_height=280, parent=main_window.root)
-        self._center(main_window.root)
         self.deiconify()
         self.grab_set()
         self._entry.focus_set()
@@ -182,15 +181,6 @@ class CommandPaletteDialog(tk.Toplevel):
                                  f'The command did not run: {e}',
                                  parent=self._main_window.root)
         return 'break'
-
-    def _center(self, parent):
-        self.update_idletasks()
-        width = self.winfo_reqwidth()
-        screen_w = parent.winfo_screenwidth()
-        screen_h = parent.winfo_screenheight()
-        x = max(0, (screen_w - width) // 2)
-        y = max(0, screen_h // 5)
-        self.geometry(f'+{x}+{y}')
 
     def _close(self):
         self._main_window._palette = None

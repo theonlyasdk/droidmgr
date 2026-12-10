@@ -9,7 +9,7 @@ import tkinter as tk
 from tkinter import ttk, font
 from typing import Optional, Tuple, Union
 
-from .theme import apply_theme, enable_dark_title_bar
+from .theme import apply_theme, enable_dark_title_bar, get_monitor_workarea
 
 
 _dpi_awareness_initialized = False
@@ -194,28 +194,38 @@ def setup_window_dpi(
         configure_dpi_styles(window)
 
         window.update_idletasks()
-        sw = window.winfo_screenwidth()
-        sh = window.winfo_screenheight()
+        has_parent = (
+            parent is not None and parent.winfo_exists() and parent.winfo_ismapped()
+        )
+        if has_parent:
+            try:
+                pw = parent.winfo_width()
+                ph = parent.winfo_height()
+                px = parent.winfo_rootx()
+                py = parent.winfo_rooty()
+                mon_l, mon_t, mon_r, mon_b = get_monitor_workarea(
+                    window, px + pw // 2, py + ph // 2
+                )
+            except Exception:
+                has_parent = False
+                mon_l, mon_t, mon_r, mon_b = get_monitor_workarea(window, 0, 0)
+        else:
+            mon_l, mon_t, mon_r, mon_b = get_monitor_workarea(window, 0, 0)
+
+        mon_w = max(mon_r - mon_l, 320)
+        mon_h = max(mon_b - mon_t, 240)
 
         if base_width is None or base_height is None:
-            req_w = max(window.winfo_reqwidth(), 1)
-            req_h = max(window.winfo_reqheight(), 1)
-            if parent is not None and parent.winfo_exists() and parent.winfo_ismapped():
-                try:
-                    pw = parent.winfo_width()
-                    ph = parent.winfo_height()
-                    px = parent.winfo_rootx()
-                    py = parent.winfo_rooty()
-                    cx = px + (pw - req_w) // 2
-                    cy = py + (ph - req_h) // 2
-                    cx = max(10, min(cx, sw - req_w - 10))
-                    cy = max(10, min(cy, sh - req_h - 40))
-                except Exception:
-                    cx = max(0, (sw - req_w) // 2)
-                    cy = max(0, (sh - req_h) // 2)
+            req_w = min(max(window.winfo_reqwidth(), 1), max(mon_w - 20, 300))
+            req_h = min(max(window.winfo_reqheight(), 1), max(mon_h - 40, 200))
+            if has_parent:
+                cx = px + (pw - req_w) // 2
+                cy = py + (ph - req_h) // 2
             else:
-                cx = max(0, (sw - req_w) // 2)
-                cy = max(0, (sh - req_h) // 2)
+                cx = mon_l + (mon_w - req_w) // 2
+                cy = mon_t + (mon_h - req_h) // 2
+            cx = max(mon_l + 10, min(cx, mon_r - req_w - 10))
+            cy = max(mon_t + 10, min(cy, mon_b - req_h - 40))
             window.geometry(f"+{cx}+{cy}")
             enable_dark_title_bar(window, update_idle=True)
             return (0, 0)
@@ -224,9 +234,13 @@ def setup_window_dpi(
         scaled_w = int(round(base_width * scale))
         scaled_h = int(round(base_height * scale))
 
+        if is_toplevel:
+            scaled_w = max(scaled_w, window.winfo_reqwidth())
+            scaled_h = max(scaled_h, window.winfo_reqheight())
+
         # Ensure window fits comfortably on screen
-        scaled_w = min(scaled_w, max(sw - 40, 300))
-        scaled_h = min(scaled_h, max(sh - 80, 200))
+        scaled_w = min(scaled_w, max(mon_w - 40, 300))
+        scaled_h = min(scaled_h, max(mon_h - 60, 200))
 
         if min_width is not None and min_height is not None:
             scaled_min_w = min(scale_size(min_width, window), scaled_w)
@@ -234,23 +248,16 @@ def setup_window_dpi(
             window.minsize(scaled_min_w, scaled_min_h)
 
         # Calculate centered position
-        if parent is not None and parent.winfo_exists() and parent.winfo_ismapped():
-            try:
-                pw = parent.winfo_width()
-                ph = parent.winfo_height()
-                px = parent.winfo_rootx()
-                py = parent.winfo_rooty()
-                cx = px + (pw - scaled_w) // 2
-                cy = py + (ph - scaled_h) // 2
-                # Clamp to screen bounds
-                cx = max(10, min(cx, sw - scaled_w - 10))
-                cy = max(10, min(cy, sh - scaled_h - 40))
-            except Exception:
-                cx = max(0, (sw - scaled_w) // 2)
-                cy = max(0, (sh - scaled_h) // 2)
+        if has_parent:
+            cx = px + (pw - scaled_w) // 2
+            cy = py + (ph - scaled_h) // 2
         else:
-            cx = max(0, (sw - scaled_w) // 2)
-            cy = max(0, (sh - scaled_h) // 2)
+            cx = mon_l + (mon_w - scaled_w) // 2
+            cy = mon_t + (mon_h - scaled_h) // 2
+
+        # Clamp to monitor bounds
+        cx = max(mon_l + 10, min(cx, mon_r - scaled_w - 10))
+        cy = max(mon_t + 10, min(cy, mon_b - scaled_h - 40))
 
         window.geometry(f"{scaled_w}x{scaled_h}+{cx}+{cy}")
         enable_dark_title_bar(window, update_idle=True)

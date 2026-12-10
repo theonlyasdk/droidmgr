@@ -53,6 +53,8 @@ class _FileListingMixin:
         """
         self._loading = loading
         if loading:
+            self.back_btn.config(state=tk.DISABLED)
+            self.fwd_btn.config(state=tk.DISABLED)
             self.up_btn.config(state=tk.DISABLED)
             self.go_btn.config(state=tk.DISABLED)
             self.path_entry.config(state='readonly')
@@ -224,6 +226,7 @@ class _FileListingMixin:
                         self._render_file_grid()
 
                     self._last_rendered_path = path
+                    self._record_nav_history(path)
                     self._remember_path(path)
                     # Sum the byte sizes now listed; folder sizes arrive via du.
                     file_bytes = 0
@@ -287,6 +290,7 @@ class _FileListingMixin:
                         if seq != self._refresh_seq:
                             return
                         self._finish_loading()
+                        self._nav_pending_index = None
                         prev = getattr(self, 'previous_path', None)
                         if prev and prev != self.current_path:
                             self.current_path = prev

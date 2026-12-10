@@ -4,10 +4,22 @@ from pathlib import Path
 
 CURRENT_CONFIG_VERSION = 2
 DEFAULT_BACKUP_EXCLUSIONS = ['/storage/emulated/0/Android']
-DEFAULT_SHELL_PRESETS = [
+_LEGACY_SHELL_PRESETS = [
     {'name': 'Battery', 'command': 'dumpsys battery'},
     {'name': 'IP Address', 'command': 'ip addr'},
     {'name': 'Properties', 'command': 'getprop'},
+]
+DEFAULT_SHELL_PRESETS = [
+    {'name': 'Battery Status', 'command': 'dumpsys battery'},
+    {'name': 'IP Address', 'command': 'ip -4 addr show'},
+    {'name': 'Device Properties', 'command': 'getprop'},
+    {'name': 'Storage Usage', 'command': 'df -h'},
+    {'name': 'Memory Info', 'command': 'cat /proc/meminfo | head -n 20'},
+    {'name': 'Top Processes', 'command': 'top -n 1 -b | head -n 25'},
+    {'name': 'Running Services', 'command': 'dumpsys activity services | head -n 40'},
+    {'name': 'Screen Resolution & DPI', 'command': 'wm size; wm density'},
+    {'name': 'Network Connections', 'command': 'netstat -tuln'},
+    {'name': 'Kernel & SELinux', 'command': 'uname -a; getenforce'},
 ]
 # Android's screenrecord refuses to record for longer than this.
 MAX_RECORD_SECONDS = 180
@@ -202,6 +214,8 @@ class ConfigManager:
                     cleaned.append({'name': name, 'command': command})
             else:
                 print(f"Warning: Dropping malformed shell preset {item!r}.")
+        if cleaned == _LEGACY_SHELL_PRESETS:
+            cleaned = [dict(p) for p in DEFAULT_SHELL_PRESETS]
         shell['presets'] = cleaned
 
         # Validate saved forward sets (list of {'name': str, 'rows': [...]})

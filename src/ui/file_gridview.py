@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import ttk
 from .dpi import scale_size
 from .tile_assets import find_asset, load_scaled_icon
+from .lucide_icons import render_lucide_icon
 from .file_dialogs import FileDetailsDialog
 
 
@@ -14,9 +15,18 @@ class _FileGridMixin:
     def _load_grid_icons(self):
         """Load folder/file/empty-folder icons once; tiles share the images."""
         size = scale_size(48, self.frame)
-        self._folder_icon = load_scaled_icon(find_asset('folder-256.png'), size, self.frame)
-        self._folder_empty_icon = load_scaled_icon(find_asset('folder-empty.png'), size, self.frame)
-        self._file_icon = load_scaled_icon(find_asset('file-256.png'), size, self.frame)
+        self._folder_icon = (
+            load_scaled_icon(find_asset('folder-256.png'), size, self.frame)
+            or render_lucide_icon('folder', size_px=size, color='#ffcd0e', stroke_width=1.6, master=self.frame)
+        )
+        self._folder_empty_icon = (
+            render_lucide_icon('folder', size_px=size, color='#d4a63a', stroke_width=1.6, master=self.frame)
+            or load_scaled_icon(find_asset('folder-empty.png'), size, self.frame)
+        )
+        self._file_icon = (
+            render_lucide_icon('file', size_px=size, color='#b8c0cc', stroke_width=1.6, master=self.frame)
+            or load_scaled_icon(find_asset('file-256.png'), size, self.frame)
+        )
 
     def _grid_icon_for(self, file_info):
         if file_info.get('is_dir'):
@@ -145,6 +155,7 @@ class _FileGridMixin:
             return
         if info['is_dir']:
             self.previous_path = self.current_path
+            self._nav_pending_index = None
             current = self.current_path.rstrip('/')
             self.current_path = f"{current}/{name}/"
             self.path_var.set(self.current_path)

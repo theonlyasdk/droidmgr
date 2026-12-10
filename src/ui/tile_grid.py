@@ -63,8 +63,10 @@ class TileGrid(_TileRenderMixin, _TileInputMixin, ttk.Frame):
 
         self._items: List[Tuple[str, str]] = []
         self._keys: List[str] = []
+        self._key_to_idx: Dict[str, int] = {}
         self._key_items: Dict[str, Tuple[int, int, int]] = {}
         self._item_key: Dict[int, str] = {}
+        self._realized_range: Tuple[int, int] = (0, 0)
         self._icons: Dict[str, tk.PhotoImage] = {}
         self._default_icon: Optional[tk.PhotoImage] = None
         self._selected: List[str] = []
@@ -156,6 +158,9 @@ class TileGrid(_TileRenderMixin, _TileInputMixin, ttk.Frame):
         keep = set(k for k, _ in items)
         self._items = list(items)
         self._keys = [k for k, _ in self._items]
+        self._key_to_idx = {k: i for i, k in enumerate(self._keys)}
+        if self._icons:
+            self._icons = {k: v for k, v in self._icons.items() if k in keep}
         self._selected = [k for k in self._selected if k in keep]
         if self._anchor not in keep:
             self._anchor = self._selected[-1] if self._selected else None
@@ -171,8 +176,11 @@ class TileGrid(_TileRenderMixin, _TileInputMixin, ttk.Frame):
         self._resize_after = self._visible_after = None
         self._items = []
         self._keys = []
+        self._key_to_idx = {}
         self._key_items = {}
         self._item_key = {}
+        self._realized_range = (0, 0)
+        self._icons = {}
         self._selected = []
         self._anchor = None
         self._focus = None
@@ -194,9 +202,35 @@ class TileGrid(_TileRenderMixin, _TileInputMixin, ttk.Frame):
                 return
             trio = self._key_items.get(key)
             if trio:
-                self.canvas.itemconfig(trio[1], image=image)
+                self._set_tile_icon(key, trio, image)
         except Exception:
             pass
+
+    def update_icons(self, icons: Dict[str, tk.PhotoImage]):
+        """Batch-update icons for realized tiles in one pass."""
+        if self._closed or not icons:
+            return
+        self._icons.update(icons)
+        try:
+            if not self.canvas.winfo_exists():
+                return
+            for key, image in icons.items():
+                if image is None:
+                    continue
+                trio = self._key_items.get(key)
+                if trio:
+                    self._set_tile_icon(key, trio, image)
+        except Exception:
+            pass
+
+    def prune_icons(self, keep_keys):
+        """Drop off-screen cached icon references not in keep_keys."""
+        if not self._icons:
+            return
+        keep = set(keep_keys) | set(self._key_items.keys())
+        for key in list(self._icons.keys()):
+            if key not in keep:
+                self._icons.pop(key, None)
 
     def set_icons(self, icons: Dict[str, tk.PhotoImage]):
         # Stored only; the next set_items() render picks them up.
@@ -217,56 +251,71 @@ class TileGrid(_TileRenderMixin, _TileInputMixin, ttk.Frame):
 
     def get_selected(self) -> List[str]:
         """Selected keys in grid order."""
-        order = {k: i for i, k in enumerate(self._keys)}
-        return sorted(self._selected, key=lambda k: order.get(k, len(order)))
+        order = self._key_to_idx
+        fallback = len(self._keys)
+        return sorted(self._selected, key=lambda k: order.get(k, fallback))
 
     def get_focused(self) -> Optional[str]:
         """Focus key: what activate opens and ranges extend from."""
-        if self._focus in self._keys:
+        if self._focus in self._key_to_idx:
             return self._focus
-        if self._anchor in self._keys:
+        if self._anchor in self._key_to_idx:
             return self._anchor
         return self._selected[-1] if self._selected else None
 
     def get_visible_keys(self) -> List[str]:
-        """Keys in/near the viewport, via row math (no per-item bbox calls)."""
+        """Keys in the viewport first, then one buffer row above/below."""
         if getattr(self, '_skeleton', False):
             return []
         if not self._keys or not self._canvas_alive():
             return []
         try:
             tile_h = self._tile_h()
-            height = self.canvas.winfo_height() or tile_h
-            top = self.canvas.canvasy(0) - tile_h
-            bottom = self.canvas.canvasy(height) + tile_h
-            if self._cols < 1:
+            margin = self._margin()
+            height = self.canvas.winfo_height()
+            if height <= 1:
+                height = scale_size(450, self)
+            cols = max(1, self._cols)
+            total_rows = (len(self._keys) + cols - 1) // cols
+            top = self.canvas.canvasy(0)
+            bottom = top + height
+            vis_first = max(0, int((top - margin) // tile_h))
+            vis_last = min(total_rows - 1, int((bottom - margin) // tile_h))
+            if vis_last < vis_first:
                 return []
-            first_row = max(0, int(top // tile_h))
-            last_row = int(bottom // tile_h)
-            total_rows = (len(self._keys) + self._cols - 1) // self._cols
-            last_row = min(last_row, total_rows - 1)
-            if last_row < first_row:
-                return []
-            return self._keys[first_row * self._cols:(last_row + 1) * self._cols]
+            ordered = list(self._keys[vis_first * cols:(vis_last + 1) * cols])
+            if vis_last + 1 < total_rows:
+                ordered.extend(self._keys[(vis_last + 1) * cols:(vis_last + 2) * cols])
+            if vis_first - 1 >= 0:
+                ordered.extend(self._keys[(vis_first - 1) * cols:vis_first * cols])
+            return ordered
         except Exception:
             return []
 
     def scroll_to_key(self, key: str):
         if not self._canvas_alive():
             return
-        trio = self._key_items.get(key)
-        if not trio:
+        idx = self._key_to_idx.get(key)
+        if idx is None:
             return
         try:
-            box = self.canvas.bbox(trio[0])
+            cols = max(1, self._cols)
+            tile_h = self._tile_h()
+            margin = self._margin()
+            row = idx // cols
+            box_top = margin + row * tile_h
+            box_bottom = box_top + tile_h - 6
             region = self.canvas.cget("scrollregion").split()
-            if not box or len(region) != 4:
+            if len(region) != 4:
                 return
+            view_h = self.canvas.winfo_height() or tile_h
             top = self.canvas.canvasy(0)
-            bottom = self.canvas.canvasy(self.canvas.winfo_height())
-            if box[1] < top or box[3] > bottom:
-                total = max(1.0, float(region[3]) - self.canvas.winfo_height())
-                self.canvas.yview_moveto(max(0.0, min(1.0, (box[1] - 8) / total)))
+            bottom = top + view_h
+            if box_top < top or box_bottom > bottom:
+                total = max(1.0, float(region[3]) - view_h)
+                target_y = box_top - 8 if box_top < top else max(0.0, box_bottom - view_h + 8)
+                self.canvas.yview_moveto(max(0.0, min(1.0, target_y / total)))
+                self._sync_viewport()
         except Exception:
             pass
 
@@ -276,6 +325,15 @@ class TileGrid(_TileRenderMixin, _TileInputMixin, ttk.Frame):
         self._cancel(self._resize_after)
         self._cancel(self._visible_after)
         self._resize_after = self._visible_after = None
+        self._items = []
+        self._keys = []
+        self._key_to_idx = {}
+        self._key_items = {}
+        self._item_key = {}
+        self._icons = {}
+        self._default_icon = None
+        self._fade_snapshot = None
+        self._skel_items = []
         super().destroy()
 
     # -- rendering -----------------------------------------------------

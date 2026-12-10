@@ -142,6 +142,8 @@ def _configure_tk_options(root: tk.Misc) -> None:
         ('*Text.foreground', t['fg']),
         ('*Listbox.background', t['field_bg']),
         ('*Listbox.foreground', t['fg']),
+        ('*Listbox.borderWidth', 0),
+        ('*Listbox.highlightThickness', 1),
         ('*Entry.background', t['field_bg']),
         ('*Entry.foreground', t['fg']),
         ('*Canvas.background', t['bg']),
@@ -161,6 +163,8 @@ def _configure_tk_options(root: tk.Misc) -> None:
         ('*TCombobox*Listbox.foreground', t['fg']),
         ('*TCombobox*Listbox.selectBackground', t['selection_bg']),
         ('*TCombobox*Listbox.selectForeground', t['selection_fg']),
+        ('*TCombobox*Listbox.borderWidth', 1),
+        ('*TCombobox*Listbox.relief', 'flat'),
         ('*Checkbutton.selectColor', t['surface']),
         ('*Radiobutton.selectColor', t['surface']),
         ('*Scale.background', t['bg']),
@@ -209,11 +213,11 @@ def _configure_ttk_styles(window: tk.Misc) -> None:
         background=t['surface'],
         foreground=t['fg'],
         bordercolor=t['border'],
-        lightcolor=t['surface'],
-        darkcolor=t['surface'],
+        lightcolor=t['border'],
+        darkcolor=t['border'],
         focuscolor=t['accent'],
         borderwidth=1,
-        relief='flat',
+        relief='solid',
         padding=(10, 4),
     )
     style.map(
@@ -224,31 +228,133 @@ def _configure_ttk_styles(window: tk.Misc) -> None:
             ('active', t['surface_alt']),
         ],
         foreground=[('disabled', t['fg_disabled'])],
-        bordercolor=[('focus', t['accent_hover']), ('active', '#5c5c5c')],
+        bordercolor=[
+            ('disabled', '#3a3a3a'),
+            ('pressed', t['accent']),
+            ('focus', t['accent_hover']),
+            ('active', '#5c5c5c'),
+        ],
+        lightcolor=[
+            ('disabled', '#3a3a3a'),
+            ('pressed', t['accent']),
+            ('focus', t['accent_hover']),
+            ('active', '#5c5c5c'),
+        ],
+        darkcolor=[
+            ('disabled', '#3a3a3a'),
+            ('pressed', t['accent']),
+            ('focus', t['accent_hover']),
+            ('active', '#5c5c5c'),
+        ],
     )
+
+    def _make_check_img(bg: str, border: str, check_color: str = '', px: int = 14) -> tk.PhotoImage:
+        check = ''
+        if check_color:
+            check = (
+                f'<path d="M5.2 10.4 8.5 13.7 15.0 6.5" fill="none" '
+                f'stroke="{check_color}" stroke-width="2.2" '
+                f'stroke-linecap="round" stroke-linejoin="round"/>'
+            )
+        svg = (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20">'
+            f'<rect x="1.5" y="1.5" width="17" height="17" rx="3" '
+            f'fill="{bg}" stroke="{border}" stroke-width="1.5"/>'
+            f'{check}</svg>'
+        )
+        return tk.PhotoImage(master=window, data=svg, format=f'svg -scaletoheight {px}')
+
+    check_applied = False
+    try:
+        from .dpi import scale_size
+        cb_px = max(13, scale_size(14, window))
+        cb_imgs = {
+            'off': _make_check_img(t['field_bg'], t['border'], px=cb_px),
+            'off_hover': _make_check_img(t['surface_alt'], '#5c5c5c', px=cb_px),
+            'off_focus': _make_check_img(t['field_bg'], t['accent_hover'], px=cb_px),
+            'off_dis': _make_check_img(t['bg'], '#383838', px=cb_px),
+            'on': _make_check_img(t['accent'], t['accent'], t['selection_fg'], px=cb_px),
+            'on_hover': _make_check_img(t['accent_hover'], t['accent_hover'], t['selection_fg'], px=cb_px),
+            'on_dis': _make_check_img('#383838', '#383838', t['fg_disabled'], px=cb_px),
+        }
+        window._dark_check_images = cb_imgs
+        if 'DarkCheck.indicator' not in style.element_names():
+            style.element_create(
+                'DarkCheck.indicator',
+                'image',
+                cb_imgs['off'],
+                ('selected', 'disabled', cb_imgs['on_dis']),
+                ('disabled', cb_imgs['off_dis']),
+                ('selected', 'active', cb_imgs['on_hover']),
+                ('selected', cb_imgs['on']),
+                ('active', cb_imgs['off_hover']),
+                ('focus', cb_imgs['off_focus']),
+                sticky='',
+                padding=(0, 0, 6, 0),
+            )
+        style.layout('TCheckbutton', [
+            ('Checkbutton.padding', {'sticky': 'nswe', 'children': [
+                ('DarkCheck.indicator', {'side': 'left', 'sticky': ''}),
+                ('Checkbutton.focus', {'side': 'left', 'sticky': 'w', 'children': [
+                    ('Checkbutton.label', {'sticky': 'nswe'}),
+                ]}),
+            ]}),
+        ])
+        check_applied = True
+    except Exception:
+        check_applied = False
 
     style.configure(
         'TCheckbutton',
         background=t['bg'],
         foreground=t['fg'],
-        indicatorcolor=t['field_bg'],
-        indicatorrelief='flat',
+        indicatorbackground=t['field_bg'],
+        indicatorforeground=t['selection_fg'],
+        upperbordercolor=t['border'],
+        lowerbordercolor=t['border'],
         indicatormargin=4,
         focuscolor=t['accent'],
     )
-    style.map(
-        'TCheckbutton',
-        background=[('active', t['bg'])],
-        foreground=[('disabled', t['fg_disabled'])],
-        indicatorcolor=[('selected', t['accent']), ('active', t['surface_alt'])],
-    )
+    if check_applied:
+        style.map(
+            'TCheckbutton',
+            background=[('active', t['bg'])],
+            foreground=[('disabled', t['fg_disabled'])],
+        )
+    else:
+        style.map(
+            'TCheckbutton',
+            background=[('active', t['bg'])],
+            foreground=[('disabled', t['fg_disabled'])],
+            indicatorbackground=[
+                ('disabled', t['bg']),
+                ('selected', t['accent']),
+                ('pressed', t['surface_pressed']),
+                ('active', t['surface_alt']),
+            ],
+            indicatorforeground=[('disabled', t['fg_disabled'])],
+            upperbordercolor=[
+                ('disabled', '#383838'),
+                ('selected', t['accent']),
+                ('focus', t['accent_hover']),
+                ('active', '#5c5c5c'),
+            ],
+            lowerbordercolor=[
+                ('disabled', '#383838'),
+                ('selected', t['accent']),
+                ('focus', t['accent_hover']),
+                ('active', '#5c5c5c'),
+            ],
+        )
 
     style.configure(
         'TRadiobutton',
         background=t['bg'],
         foreground=t['fg'],
-        indicatorcolor=t['field_bg'],
-        indicatorrelief='flat',
+        indicatorbackground=t['field_bg'],
+        indicatorforeground=t['selection_fg'],
+        upperbordercolor=t['border'],
+        lowerbordercolor=t['border'],
         indicatormargin=4,
         focuscolor=t['accent'],
     )
@@ -256,7 +362,25 @@ def _configure_ttk_styles(window: tk.Misc) -> None:
         'TRadiobutton',
         background=[('active', t['bg'])],
         foreground=[('disabled', t['fg_disabled'])],
-        indicatorcolor=[('selected', t['accent']), ('active', t['surface_alt'])],
+        indicatorbackground=[
+            ('disabled', t['bg']),
+            ('selected', t['accent']),
+            ('pressed', t['surface_pressed']),
+            ('active', t['surface_alt']),
+        ],
+        indicatorforeground=[('disabled', t['fg_disabled'])],
+        upperbordercolor=[
+            ('disabled', '#383838'),
+            ('selected', t['accent']),
+            ('focus', t['accent_hover']),
+            ('active', '#5c5c5c'),
+        ],
+        lowerbordercolor=[
+            ('disabled', '#383838'),
+            ('selected', t['accent']),
+            ('focus', t['accent_hover']),
+            ('active', '#5c5c5c'),
+        ],
     )
 
     style.configure(
@@ -264,7 +388,7 @@ def _configure_ttk_styles(window: tk.Misc) -> None:
         fieldbackground=t['field_bg'],
         foreground=t['fg'],
         bordercolor=t['border'],
-        lightcolor=t['border'],
+        lightcolor=t['field_bg'],
         darkcolor=t['border'],
         insertcolor=t['fg'],
         padding=(5, 3),
@@ -274,17 +398,18 @@ def _configure_ttk_styles(window: tk.Misc) -> None:
         fieldbackground=[('disabled', t['bg']), ('readonly', t['surface'])],
         foreground=[('disabled', t['fg_disabled'])],
         bordercolor=[('focus', t['accent_hover'])],
+        lightcolor=[('disabled', t['bg']), ('readonly', t['surface'])],
     )
 
     style.configure('FilterUnsaved.TEntry', fieldbackground=t['filter_unsaved'],
                     foreground=t['fg'], bordercolor=t['border'],
-                    insertcolor=t['fg'], padding=(5, 3))
+                    lightcolor=t['filter_unsaved'], insertcolor=t['fg'], padding=(5, 3))
     style.configure('FilterEmpty.TEntry', fieldbackground=t['filter_empty'],
                     foreground=t['fg'], bordercolor=t['border'],
-                    insertcolor=t['fg'], padding=(5, 3))
+                    lightcolor=t['filter_empty'], insertcolor=t['fg'], padding=(5, 3))
     style.configure('FilterMatch.TEntry', fieldbackground=t['filter_match'],
                     foreground=t['fg'], bordercolor=t['border'],
-                    insertcolor=t['fg'], padding=(5, 3))
+                    lightcolor=t['filter_match'], insertcolor=t['fg'], padding=(5, 3))
 
     style.configure(
         'TCombobox',
@@ -323,16 +448,18 @@ def _configure_ttk_styles(window: tk.Misc) -> None:
         'TSpinbox',
         fieldbackground=[('disabled', t['bg'])],
         foreground=[('disabled', t['fg_disabled'])],
+        background=[('active', t['surface_alt']), ('pressed', t['surface_pressed'])],
         bordercolor=[('focus', t['accent_hover'])],
+        arrowcolor=[('disabled', t['fg_disabled'])],
     )
 
     style.configure(
         'TNotebook',
         background=t['bg'],
         bordercolor=t['border'],
-        lightcolor=t['border'],
-        darkcolor=t['border'],
-        tabmargins=[2, 4, 2, 0],
+        lightcolor=t['bg'],
+        darkcolor=t['bg'],
+        tabmargins=[0, 2, 0, 0],
     )
     style.configure(
         'TNotebook.Tab',
@@ -340,8 +467,8 @@ def _configure_ttk_styles(window: tk.Misc) -> None:
         foreground=t['fg_muted'],
         bordercolor=t['border'],
         lightcolor=t['menubar_bg'],
-        darkcolor=t['border'],
-        padding=[12, 5],
+        darkcolor=t['menubar_bg'],
+        padding=[8, 3],
         focuscolor=t['bg'],
     )
     style.map(
@@ -349,7 +476,10 @@ def _configure_ttk_styles(window: tk.Misc) -> None:
         background=[('selected', t['bg']), ('active', t['surface'])],
         foreground=[('selected', t['fg']), ('active', t['fg'])],
         lightcolor=[('selected', t['bg']), ('active', t['surface'])],
-        expand=[('selected', [1, 2, 1, 0])],
+        darkcolor=[('selected', t['bg']), ('active', t['surface'])],
+        bordercolor=[('selected', t['border']), ('active', '#555555')],
+        padding=[('selected', [8, 5, 8, 3])],
+        expand=[('selected', [0, 2, 0, 0])],
     )
 
     style.configure(
@@ -358,8 +488,8 @@ def _configure_ttk_styles(window: tk.Misc) -> None:
         fieldbackground=t['field_bg'],
         foreground=t['fg'],
         bordercolor=t['border'],
-        lightcolor=t['border'],
-        darkcolor=t['border'],
+        lightcolor=t['field_bg'],
+        darkcolor=t['field_bg'],
         relief='flat',
     )
     style.map(
@@ -372,9 +502,10 @@ def _configure_ttk_styles(window: tk.Misc) -> None:
         background=t['surface'],
         foreground=t['fg'],
         bordercolor=t['border'],
-        lightcolor=t['surface'],
+        lightcolor=t['border'],
         darkcolor=t['border'],
-        relief='flat',
+        borderwidth=1,
+        relief='solid',
         padding=(6, 4),
     )
     style.map(
@@ -412,8 +543,22 @@ def _configure_ttk_styles(window: tk.Misc) -> None:
     style.configure('TSeparator', background=t['border'])
     style.configure('TPanedwindow', background=t['bg'])
     style.configure('Sash', sashthickness=5, gripcount=0, background=t['border'])
-    style.configure('TScale', background=t['bg'], troughcolor=t['surface'],
-                    bordercolor=t['border'])
+    style.configure(
+        'TScale',
+        background=t['surface_alt'],
+        troughcolor=t['trough'],
+        bordercolor=t['border'],
+        lightcolor=t['surface_alt'],
+        darkcolor=t['border'],
+    )
+    style.map(
+        'TScale',
+        background=[
+            ('disabled', t['bg']),
+            ('pressed', t['accent']),
+            ('active', t['accent_hover']),
+        ],
+    )
     style.configure('Warning.TFrame', background=t['warn_banner_bg'])
     style.configure('Warning.TLabel', background=t['warn_banner_bg'],
                     foreground=t['warn_banner_fg'])
@@ -438,6 +583,38 @@ def _on_toplevel_map(event) -> None:
             widget.configure(background=THEME['bg'])
     except Exception:
         pass
+
+
+def get_monitor_workarea(window: tk.Misc, x: int, y: int):
+    """Return (left, top, right, bottom) of the monitor work area containing (x, y)."""
+    if sys.platform.startswith('win'):
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class MONITORINFO(ctypes.Structure):
+                _fields_ = [
+                    ('cbSize', wintypes.DWORD),
+                    ('rcMonitor', wintypes.RECT),
+                    ('rcWork', wintypes.RECT),
+                    ('dwFlags', wintypes.DWORD),
+                ]
+
+            user32 = ctypes.windll.user32
+            pt = wintypes.POINT(int(x), int(y))
+            hmon = user32.MonitorFromPoint(pt, 2)  # MONITOR_DEFAULTTONEAREST
+            if hmon:
+                mi = MONITORINFO()
+                mi.cbSize = ctypes.sizeof(MONITORINFO)
+                if user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+                    rc = mi.rcWork
+                    return (rc.left, rc.top, rc.right, rc.bottom)
+        except Exception:
+            pass
+    try:
+        return (0, 0, window.winfo_screenwidth(), window.winfo_screenheight())
+    except Exception:
+        return (0, 0, 1920, 1080)
 
 
 def apply_theme(window: tk.Misc) -> None:

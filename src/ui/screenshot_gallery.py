@@ -20,6 +20,7 @@ from typing import Callable, Dict, List, Optional
 from .capture_utils import _unique_path, open_path
 from .dpi import setup_window_dpi
 from .tile_assets import load_scaled_icon
+from .dark_menu import DarkMenu
 
 
 THUMB_WIDTH = 160     # Screenshot thumbnails are scaled to roughly this width.
@@ -159,10 +160,10 @@ class ScreenshotGalleryDialog(tk.Toplevel):
                     -1 * (event.delta // 120), 'units')))
         self.canvas.bind('<Leave>', lambda e: self.canvas.unbind_all('<MouseWheel>'))
 
-        self._menu = tk.Menu(self, tearoff=0)
-        self._menu.add_command(label="Copy Image", command=self._copy_selected)
-        self._menu.add_command(label="Open", command=self._open_selected)
-        self._menu.add_command(label="Reveal in Folder", command=self._reveal_selected)
+        self._menu = DarkMenu(self, tearoff=0)
+        self._menu.add_command(label="Copy Image", command=self._copy_selected, icon="copy")
+        self._menu.add_command(label="Open", command=self._open_selected, icon="external-link")
+        self._menu.add_command(label="Reveal in Folder", command=self._reveal_selected, icon="folder-open")
 
         self._status_text = tk.StringVar(
             self, f"{len(self._items)} screenshot(s) taken this session"

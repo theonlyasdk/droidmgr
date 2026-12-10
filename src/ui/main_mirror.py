@@ -25,7 +25,11 @@ class _MirrorMixin:
         """Keep the mirroring toolbar button and menu item showing the same action."""
         label = "Stop Mirroring" if is_mirroring else "Start Mirroring"
         self.mirror_btn.config(text=label)
-        self.device_menu.entryconfig(self.mirror_menu_index, label=label)
+        self.device_menu.entryconfig(
+            self.mirror_menu_index,
+            label=label,
+            icon="monitor-off" if is_mirroring else "monitor-play",
+        )
 
     def _toggle_mirroring(self):
         if not self._require_device():

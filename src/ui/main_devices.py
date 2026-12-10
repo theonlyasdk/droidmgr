@@ -7,6 +7,7 @@ from typing import Dict, List, Optional
 from .dpi import scale_size, setup_window_dpi
 from .device_details_dialog import DeviceDetailsDialog
 from .theme import THEME
+from .dark_menu import DarkMenu
 
 
 class _DevicesTabMixin:
@@ -588,33 +589,38 @@ class _DevicesTabMixin:
         if not self.selected_device:
             return
 
-        menu = tk.Menu(self.root, tearoff=0)
+        menu = DarkMenu(self.root, tearoff=0)
         is_mirroring = self.device_manager.scrcpy.is_mirroring(self.selected_device)
         menu.add_command(
             label="Stop Mirroring" if is_mirroring else "Start Mirroring",
-            command=self._toggle_mirroring
+            command=self._toggle_mirroring,
+            icon="monitor-off" if is_mirroring else "monitor-play",
         )
         menu.add_command(
             label="Take Screenshot",
-            command=self._take_screenshot
+            command=self._take_screenshot,
+            icon="camera",
         )
         menu.add_separator()
         if ":" not in self.selected_device:
             menu.add_command(
                 label="Connect Wirelessly...",
-                command=self._show_connect_wireless_dialog
+                command=self._show_connect_wireless_dialog,
+                icon="wifi",
             )
         else:
             menu.add_command(
                 label="Disconnect Wireless Device",
-                command=self._disconnect_wireless_device
+                command=self._disconnect_wireless_device,
+                icon="wifi-off",
             )
         menu.add_command(
             label="Device Details",
-            command=lambda: DeviceDetailsDialog(self.root, self.selected_device, self.device_manager)
+            command=lambda: DeviceDetailsDialog(self.root, self.selected_device, self.device_manager),
+            icon="info",
         )
         menu.add_separator()
-        menu.add_command(label="Refresh", command=self._refresh_devices)
+        menu.add_command(label="Refresh", command=self._refresh_devices, icon="refresh-cw")
 
         try:
             menu.tk_popup(event.x_root, event.y_root)

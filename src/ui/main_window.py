@@ -371,7 +371,9 @@ class MainWindow(
                 registry.save(force=True)
         except Exception:
             pass
-        if hasattr(self, '_icon_pending_packages'):
+        if hasattr(self, '_clear_app_icon_memory'):
+            self._clear_app_icon_memory()
+        elif hasattr(self, '_icon_pending_packages'):
             with self._icon_lock:
                 self._icon_pending_packages.clear()
 

@@ -13,6 +13,19 @@ MAX_HISTORY = 25
 MAX_OUTPUT_BYTES = 200 * 1024
 COMMAND_TIMEOUT = 60
 
+CONSOLE_PRESETS = [
+    ('Battery Status', 'dumpsys battery'),
+    ('Wi-Fi Status', 'dumpsys wifi | head -n 30'),
+    ('Enable Wi-Fi', 'svc wifi enable'),
+    ('Disable Wi-Fi', 'svc wifi disable'),
+    ('Enable Mobile Data', 'svc data enable'),
+    ('Disable Mobile Data', 'svc data disable'),
+    ('Screen Size & Density', 'wm size && wm density'),
+    ('Storage Usage', 'df -h'),
+    ('Memory Summary', 'dumpsys meminfo | head -n 35'),
+    ('Focused Window', 'dumpsys window | grep -E "mCurrentFocus|mFocusedApp"'),
+]
+
 CONSOLE_SHORTCUTS = [
     'dumpsys battery',
     'svc wifi enable',
@@ -43,6 +56,7 @@ class ConsoleView:
 
         self.command_var = tk.StringVar()
         self.history_var = tk.StringVar()
+        self.preset_var = tk.StringVar()
 
         self._create_widgets()
         self._show_empty_hint()
@@ -69,13 +83,25 @@ class ConsoleView:
         self.run_btn = ttk.Button(toolbar, text="Run", width=8, command=self._run_current)
         self.run_btn.pack(side=tk.LEFT, padx=2)
 
-        # Shortcut one-liners; each goes through the same confirm flow
-        shortcuts = ttk.Frame(self.frame)
-        shortcuts.pack(fill=tk.X, padx=5, pady=(0, 5))
-        ttk.Label(shortcuts, text="Shortcuts:").pack(side=tk.LEFT, padx=(0, 4))
+        # Presets + shortcut one-liners; each goes through the same confirm flow
+        presets_bar = ttk.Frame(self.frame)
+        presets_bar.pack(fill=tk.X, padx=5, pady=(0, 5))
+        ttk.Label(presets_bar, text="Presets:").pack(side=tk.LEFT, padx=(0, 4))
+        self.preset_combo = ttk.Combobox(
+            presets_bar, textvariable=self.preset_var,
+            state='readonly', width=22,
+            values=[name for name, _ in CONSOLE_PRESETS],
+        )
+        self.preset_combo.pack(side=tk.LEFT, padx=2)
+        self.preset_combo.bind('<<ComboboxSelected>>', self._on_preset_selected)
+        self.run_preset_btn = ttk.Button(
+            presets_bar, text="Run Preset", width=0, command=self._run_preset)
+        self.run_preset_btn.pack(side=tk.LEFT, padx=(2, 10))
+
+        ttk.Label(presets_bar, text="Quick:").pack(side=tk.LEFT, padx=(0, 4))
         for one_liner in CONSOLE_SHORTCUTS:
             ttk.Button(
-                shortcuts, text=one_liner,
+                presets_bar, text=one_liner, width=0,
                 command=lambda c=one_liner: self._run_shortcut(c),
             ).pack(side=tk.LEFT, padx=2)
 
@@ -141,6 +167,26 @@ class ConsoleView:
         if command:
             self.command_var.set(command)
             self.command_entry.focus_set()
+
+    def _selected_preset_command(self):
+        name = self.preset_var.get().strip()
+        for preset_name, cmd in CONSOLE_PRESETS:
+            if preset_name == name:
+                return cmd
+        return ''
+
+    def _on_preset_selected(self, event=None):
+        cmd = self._selected_preset_command()
+        if cmd:
+            self.command_var.set(cmd)
+            self.command_entry.focus_set()
+
+    def _run_preset(self):
+        cmd = self._selected_preset_command()
+        if not cmd:
+            self._set_status("Console: select a preset first.")
+            return
+        self._run_shortcut(cmd)
 
     # -- running ---------------------------------------------------------
     def _on_entry_return(self, event=None):

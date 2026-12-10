@@ -9,6 +9,7 @@ import tempfile
 from .app_info_inspection import AppInspectionMixin
 from .process_info_dialog import ProcessInfoDialog
 from .theme import THEME, enable_dark_title_bar
+from .dark_menu import DarkMenu
 
 
 class AppInfoDialog(AppInspectionMixin, tk.Toplevel):
@@ -94,8 +95,8 @@ class AppInfoDialog(AppInspectionMixin, tk.Toplevel):
         if default_icon:
             self._update_icon_ui(default_icon)
 
-        self.icon_menu = tk.Menu(self, tearoff=0)
-        self.icon_menu.add_command(label="Save App Icon...", command=self._save_app_icon)
+        self.icon_menu = DarkMenu(self, tearoff=0)
+        self.icon_menu.add_command(label="Save App Icon...", command=self._save_app_icon, icon="download")
         self.icon_label.bind("<Button-3>", self._show_icon_context_menu)
         icon_area.bind("<Button-3>", self._show_icon_context_menu)
 

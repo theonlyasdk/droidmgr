@@ -1,5 +1,6 @@
 """MainWindow mixin: app icon cache, async extraction, saving."""
 
+from collections import OrderedDict
 import hashlib
 import os
 import shutil
@@ -16,6 +17,9 @@ from .dpi import scale_size
 # are independent child processes, so the device extracts several chunks in
 # parallel instead of strictly one after another.
 _ICON_WORKER_LIMIT = 3
+_ICON_BATCH_SIZE = 16
+_MAX_ICON_CACHE = 160
+_MAX_PENDING_QUEUE = 64
 
 
 class _AppIconsMixin:
@@ -167,6 +171,147 @@ class _AppIconsMixin:
             self._set_status(f"Saved {saved} of {len(pkgs)} app icons to {dest_dir}")
             messagebox.showinfo("Save App Icons", f"Saved {saved} of {len(pkgs)} app icons to:\n{dest_dir}", parent=self.root)
 
+    def _clear_app_icon_memory(self):
+        """Release cached PhotoImages, missing markers, and pending icon queues."""
+        if hasattr(self, '_icon_disk_job') and self._icon_disk_job is not None:
+            try:
+                self.root.after_cancel(self._icon_disk_job)
+            except Exception:
+                pass
+            self._icon_disk_job = None
+        self._icon_disk_queue = []
+        if hasattr(self, '_icon_lock'):
+            with self._icon_lock:
+                if hasattr(self, '_icon_pending_packages'):
+                    self._icon_pending_packages.clear()
+                if hasattr(self, '_app_icon_loading'):
+                    self._app_icon_loading.clear()
+        if hasattr(self, '_app_icon_cache'):
+            self._app_icon_cache.clear()
+        if hasattr(self, '_app_icon_missing'):
+            self._app_icon_missing.clear()
+        self._icon_visible_order = []
+        self._icon_visible_snapshot = set()
+        if hasattr(self, 'app_grid'):
+            try:
+                self.app_grid.set_icons({})
+            except Exception:
+                pass
+
+    def _decode_scaled_icon(self, icon_path: str) -> Optional[tk.PhotoImage]:
+        """Decode a PNG and subsample it to target icon size, freeing the raw image."""
+        raw_img = None
+        try:
+            raw_img = tk.PhotoImage(file=icon_path)
+            w = raw_img.width()
+            target_sz = scale_size(48, self.root)
+            sub = max(1, round(w / target_sz))
+            if sub > 1:
+                scaled = raw_img.subsample(sub, sub)
+                del raw_img
+                return scaled
+            return raw_img
+        except Exception:
+            if raw_img is not None:
+                del raw_img
+            return None
+
+    def _cache_put_icons(self, loaded: Dict[str, tk.PhotoImage]) -> None:
+        """Insert icons into the bounded LRU cache and prune off-screen entries."""
+        if not loaded:
+            return
+        cache = self._app_icon_cache
+        if not isinstance(cache, OrderedDict):
+            cache = OrderedDict(cache)
+            self._app_icon_cache = cache
+        for pkg, img in loaded.items():
+            cache[pkg] = img
+            cache.move_to_end(pkg)
+
+        if len(cache) > _MAX_ICON_CACHE:
+            keep_visible = getattr(self, '_icon_visible_snapshot', set())
+            evict_candidates = [k for k in cache.keys() if k not in keep_visible]
+            for old_pkg in evict_candidates:
+                if len(cache) <= _MAX_ICON_CACHE:
+                    break
+                cache.pop(old_pkg, None)
+            if hasattr(self, 'app_grid'):
+                try:
+                    self.app_grid.prune_icons(cache.keys())
+                except Exception:
+                    pass
+
+    def _request_viewport_icons(self, visible_keys: List[str]) -> None:
+        """Prioritize visible icons: RAM cache -> disk cache -> ADB batch queue."""
+        if not self.selected_device or not visible_keys:
+            return
+        self._icon_visible_order = list(visible_keys)
+        self._icon_visible_snapshot = set(visible_keys)
+
+        if not hasattr(self, '_app_icon_missing'):
+            self._app_icon_missing = set()
+
+        cache = self._app_icon_cache
+        missing = self._app_icon_missing
+        cache_dir = self._get_icon_cache_dir()
+        device_key = hashlib.sha256(self.selected_device.encode('utf-8')).hexdigest()[:10]
+
+        disk_hits = []
+        need_adb = []
+        for pkg in visible_keys:
+            if pkg in cache:
+                if isinstance(cache, OrderedDict):
+                    cache.move_to_end(pkg)
+                continue
+            if pkg in missing or pkg in self._app_icon_loading:
+                continue
+            local_icon_path = os.path.join(cache_dir, f"{pkg}_{device_key}_latest_icon.png")
+            if os.path.isfile(local_icon_path) and os.path.getsize(local_icon_path) > 0:
+                disk_hits.append((pkg, local_icon_path))
+            else:
+                need_adb.append(pkg)
+
+        if disk_hits:
+            self._schedule_disk_hydrate(disk_hits)
+
+        if need_adb:
+            self._load_app_icons_async(need_adb)
+
+    def _schedule_disk_hydrate(self, disk_hits: List[tuple]) -> None:
+        """Decode disk-cached PNGs in small slices so scrolling never hitches."""
+        existing = {p for p, _ in getattr(self, '_icon_disk_queue', [])}
+        queue = list(getattr(self, '_icon_disk_queue', []))
+        new_items = [(p, path) for p, path in disk_hits if p not in existing]
+        # Put current viewport disk hits at the front.
+        self._icon_disk_queue = new_items + queue
+        if getattr(self, '_icon_disk_job', None) is None:
+            self._icon_disk_job = self.root.after(1, self._drain_disk_hydrate)
+
+    def _drain_disk_hydrate(self) -> None:
+        self._icon_disk_job = None
+        if getattr(self, '_closing', False):
+            return
+        queue = getattr(self, '_icon_disk_queue', [])
+        if not queue:
+            return
+        slice_items = queue[:8]
+        self._icon_disk_queue = queue[8:]
+
+        loaded = {}
+        for pkg, path in slice_items:
+            if pkg in self._app_icon_cache:
+                continue
+            img = self._decode_scaled_icon(path)
+            if img is not None:
+                loaded[pkg] = img
+        if loaded:
+            self._cache_put_icons(loaded)
+            if hasattr(self, 'app_grid'):
+                self.app_grid.update_icons(loaded)
+
+        if self._icon_disk_queue and not getattr(self, '_closing', False):
+            self._icon_disk_job = self.root.after(1, self._drain_disk_hydrate)
+
     def _load_app_icons_async(self, packages):
         if not self.selected_device or not packages:
             return
@@ -174,8 +319,11 @@ class _AppIconsMixin:
         if not manager or not hasattr(manager, 'adb'):
             return
 
+        missing = getattr(self, '_app_icon_missing', set())
         to_fetch = [p for p in packages
-                    if p not in self._app_icon_cache and p not in self._app_icon_loading]
+                    if p not in self._app_icon_cache
+                    and p not in missing
+                    and p not in self._app_icon_loading]
         if not to_fetch:
             return
 
@@ -185,14 +333,26 @@ class _AppIconsMixin:
             self._icon_lock = threading.Lock()
 
         with self._icon_lock:
-            for p in to_fetch:
-                if p not in self._icon_pending_packages:
-                    self._icon_pending_packages.append(p)
+            visible = getattr(self, '_icon_visible_snapshot', set())
+            # Keep pending queue compact and viewport-prioritized.
+            existing_offscreen = [
+                p for p in self._icon_pending_packages
+                if p not in visible and p not in to_fetch
+            ]
+            if len(existing_offscreen) > _MAX_PENDING_QUEUE:
+                dropped = existing_offscreen[_MAX_PENDING_QUEUE:]
+                existing_offscreen = existing_offscreen[:_MAX_PENDING_QUEUE]
+                self._app_icon_loading.difference_update(dropped)
+            existing_visible = [
+                p for p in self._icon_pending_packages
+                if p in visible and p not in to_fetch
+            ]
+            self._icon_pending_packages = list(to_fetch) + existing_visible + existing_offscreen
             self._app_icon_loading.update(to_fetch)
-            # Start enough workers to drain the pending list, up to the limit.
-            active = getattr(self, '_icon_worker_active', 0)
-            for _ in range(max(0, min(len(self._icon_pending_packages),
-                                      _ICON_WORKER_LIMIT) - active)):
+
+            active = int(getattr(self, '_icon_worker_active', 0) or 0)
+            needed = min(len(self._icon_pending_packages), _ICON_WORKER_LIMIT)
+            for _ in range(max(0, needed - active)):
                 self._icon_worker_active = active = active + 1
                 threading.Thread(target=self._icon_loader_worker, daemon=True).start()
 
@@ -204,8 +364,18 @@ class _AppIconsMixin:
         if not manager or not hasattr(manager, 'adb'):
             with self._icon_lock:
                 self._icon_worker_active = max(
-                    0, getattr(self, '_icon_worker_active', 0) - 1)
+                    0, int(getattr(self, '_icon_worker_active', 0) or 0) - 1)
             return
+
+        pkg_paths = {}
+        pkg_is_system = {}
+        for app in list(getattr(self, '_apps_data', [])):
+            pkg = app.get('package')
+            if not pkg:
+                continue
+            if app.get('path'):
+                pkg_paths[pkg] = app['path']
+            pkg_is_system[pkg] = bool(app.get('is_system', False))
 
         def is_cancelled():
             return (
@@ -214,28 +384,44 @@ class _AppIconsMixin:
                 or self.selected_device != dev_id
             )
 
+        def apply_batch_paths(paths_map: Dict[str, str], missed: List[str]):
+            if is_cancelled():
+                return
+            loaded = {}
+            for p, ip in paths_map.items():
+                img = self._decode_scaled_icon(ip)
+                if img is not None:
+                    loaded[p] = img
+                else:
+                    self._app_icon_missing.add(p)
+                self._app_icon_loading.discard(p)
+            for p in missed:
+                self._app_icon_missing.add(p)
+                self._app_icon_loading.discard(p)
+            if loaded:
+                self._cache_put_icons(loaded)
+                if hasattr(self, 'app_grid'):
+                    self.app_grid.update_icons(loaded)
+
         try:
             while not is_cancelled():
-                pkg_paths = {}
-                for app in getattr(self, '_apps_data', []):
-                    if app.get('package') and app.get('path'):
-                        pkg_paths[app['package']] = app['path']
-
                 chunk = []
                 with self._icon_lock:
                     if not self._icon_pending_packages:
                         break
-                    # Snapshot, not a live query: get_visible_keys() talks to
-                    # Tk, which must stay on the main thread. _load_visible_
-                    # grid_icons/_on_grid_visible refresh this set.
-                    visible = getattr(self, '_icon_visible_snapshot', set())
-                    vis_chunk = [p for p in self._icon_pending_packages if p in visible]
+                    visible_order = getattr(self, '_icon_visible_order', [])
+                    visible_set = getattr(self, '_icon_visible_snapshot', set())
+                    pending_set = set(self._icon_pending_packages)
+                    vis_chunk = [p for p in visible_order if p in pending_set]
                     if vis_chunk:
-                        chunk = vis_chunk[:40]
+                        chunk = vis_chunk[:_ICON_BATCH_SIZE]
                     else:
-                        chunk = self._icon_pending_packages[:40]
-                    for p in chunk:
-                        self._icon_pending_packages.remove(p)
+                        vis_fallback = [p for p in self._icon_pending_packages if p in visible_set]
+                        chunk = vis_fallback[:_ICON_BATCH_SIZE] if vis_fallback else self._icon_pending_packages[:_ICON_BATCH_SIZE]
+                    chunk_set = set(chunk)
+                    self._icon_pending_packages = [
+                        p for p in self._icon_pending_packages if p not in chunk_set
+                    ]
 
                 if not chunk or is_cancelled():
                     break
@@ -249,72 +435,58 @@ class _AppIconsMixin:
                     except Exception:
                         batch_extracted = {}
 
-                for pkg, icon_path in batch_extracted.items():
-                    if is_cancelled():
-                        return
-                    def apply_icon(p=pkg, ip=icon_path):
-                        if is_cancelled():
-                            return
-                        try:
-                            raw_img = tk.PhotoImage(file=ip)
-                            w = raw_img.width()
-                            target_sz = scale_size(48, self.root)
-                            sub = max(1, round(w / target_sz))
-                            scaled = raw_img.subsample(sub, sub) if sub > 1 else raw_img
-                            self._app_icon_cache[p] = scaled
-                            if hasattr(self, 'app_grid'):
-                                self.app_grid.update_icon(p, scaled)
-                        except Exception:
-                            pass
-                        finally:
-                            self._app_icon_loading.discard(p)
-                    self.root.after(0, apply_icon)
+                if is_cancelled():
+                    return
 
+                extractor_ready = dev_id in getattr(manager.adb, '_icon_extractor_ready', ())
                 remaining = [p for p in chunk if p not in batch_extracted]
-                for pkg in remaining:
+                # When IconExtractor ran on device, headless system packages (overlays,
+                # shared libs, services) were already checked by PackageManager.
+                # Skip slow per-package unzip fallback for system packages so workers
+                # never stall while scrolling.
+                if extractor_ready:
+                    system_missed = [p for p in remaining if pkg_is_system.get(p, False)]
+                    fallback_candidates = [p for p in remaining if not pkg_is_system.get(p, False)]
+                else:
+                    system_missed = []
+                    fallback_candidates = remaining
+
+                if batch_extracted or system_missed:
+                    self.root.after(
+                        0,
+                        lambda b=batch_extracted, m=system_missed: apply_batch_paths(b, m),
+                    )
+
+                for pkg in fallback_candidates:
                     if is_cancelled():
                         return
                     apk_path = pkg_paths.get(pkg)
                     try:
                         icon_path = manager.adb.extract_app_icon(
-                            dev_id, pkg, cache_dir, known_apk_path=apk_path
+                            dev_id,
+                            pkg,
+                            cache_dir,
+                            known_apk_path=apk_path,
+                            skip_extractor=extractor_ready,
                         )
-                        if is_cancelled():
-                            return
-                        if icon_path and os.path.isfile(icon_path):
-                            def apply_single(p=pkg, ip=icon_path):
-                                if is_cancelled():
-                                    return
-                                try:
-                                    raw_img = tk.PhotoImage(file=ip)
-                                    w = raw_img.width()
-                                    target_sz = scale_size(48, self.root)
-                                    sub = max(1, round(w / target_sz))
-                                    scaled = raw_img.subsample(sub, sub) if sub > 1 else raw_img
-                                    self._app_icon_cache[p] = scaled
-                                    if hasattr(self, 'app_grid'):
-                                        self.app_grid.update_icon(p, scaled)
-                                except Exception:
-                                    pass
-                                finally:
-                                    self._app_icon_loading.discard(p)
-                            self.root.after(0, apply_single)
-                        else:
-                            self.root.after(0, lambda p=pkg: (
-                                self._app_icon_cache.setdefault(p, self._default_app_icon),
-                                self._app_icon_loading.discard(p)
-                            ))
                     except Exception:
-                        self.root.after(0, lambda p=pkg: (
-                            self._app_icon_cache.setdefault(p, self._default_app_icon),
-                            self._app_icon_loading.discard(p)
-                        ))
+                        icon_path = None
+                    if is_cancelled():
+                        return
+                    if icon_path and os.path.isfile(icon_path):
+                        self.root.after(
+                            0,
+                            lambda p=pkg, ip=icon_path: apply_batch_paths({p: ip}, []),
+                        )
+                    else:
+                        self.root.after(
+                            0,
+                            lambda p=pkg: apply_batch_paths({}, [p]),
+                        )
         finally:
             with self._icon_lock:
                 self._icon_worker_active = max(
-                    0, getattr(self, '_icon_worker_active', 0) - 1)
-                # Respawn when chunks arrived while this worker was running,
-                # staying under the concurrent-worker limit.
+                    0, int(getattr(self, '_icon_worker_active', 0) or 0) - 1)
                 if (self._icon_pending_packages
                         and not is_cancelled()
                         and self._icon_worker_active < _ICON_WORKER_LIMIT):

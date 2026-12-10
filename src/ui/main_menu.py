@@ -8,7 +8,8 @@ from core import DeviceManager
 from .about_dialog import AboutDialog
 from .preferences_dialog import PreferencesDialog
 from .scrcpy_settings_dialog import ScrcpySettingsDialog
-from .theme import THEME, style_menu_widget
+from .theme import THEME
+from .dark_menu import DarkMenu, DarkMenubar
 
 
 class _MenuMixin:
@@ -25,111 +26,90 @@ class _MenuMixin:
             self.file_view_mode_var = tk.StringVar(
                 value=self.config.get('file_manager', 'view_mode', 'list'))
 
-        menubar_bar = tk.Frame(self.root, bg=THEME['menubar_bg'])
+        menubar_bar = DarkMenubar(self.root)
         menubar_bar.pack(side=tk.TOP, fill=tk.X)
         tk.Frame(self.root, height=1, bg=THEME['border']).pack(side=tk.TOP, fill=tk.X)
 
         def _new_menu(parent):
-            menu = tk.Menu(parent, tearoff=0)
-            style_menu_widget(menu)
-            return menu
+            return DarkMenu(parent, tearoff=0)
 
-        def _add_menubar_menu(label):
-            btn = tk.Menubutton(
-                menubar_bar,
-                text=label,
-                direction='below',
-                indicatoron=False,
-                relief=tk.FLAT,
-                borderwidth=0,
-                highlightthickness=0,
-                background=THEME['menubar_bg'],
-                foreground=THEME['fg'],
-                activebackground=THEME['surface_alt'],
-                activeforeground=THEME['selection_fg'],
-                font=('Segoe UI', 9),
-                padx=10,
-                pady=4,
-            )
-            menu = _new_menu(btn)
-            btn.config(menu=menu)
-            btn.pack(side=tk.LEFT)
-            return menu
+        def _add_menubar_menu(label, icon=None):
+            return menubar_bar.add_menu(label, icon=icon)
 
-        file_menu = _add_menubar_menu("File")
-        file_menu.add_command(label="Preferences", command=self._show_preferences)
+        file_menu = _add_menubar_menu("File", icon="folder")
+        file_menu.add_command(label="Preferences", command=self._show_preferences, icon="settings")
         file_menu.add_separator()
-        file_menu.add_command(label="Exit", command=self._on_closing)
+        file_menu.add_command(label="Exit", command=self._on_closing, icon="log-out")
 
-        device_menu = _add_menubar_menu("Device")
+        device_menu = _add_menubar_menu("Device", icon="smartphone")
         self.device_menu = device_menu
-        device_menu.add_command(label="Refresh Devices", command=self._refresh_devices)
+        device_menu.add_command(label="Refresh Devices", command=self._refresh_devices, icon="refresh-cw")
         device_menu.add_separator()
-        device_menu.add_command(label="Start Mirroring", command=self._toggle_mirroring)
+        device_menu.add_command(label="Start Mirroring", command=self._toggle_mirroring, icon="monitor-play")
         self.mirror_menu_index = device_menu.index('end')
-        device_menu.add_command(label="Take Screenshot", command=self._take_screenshot)
-        device_menu.add_command(label="Screenshot Gallery...", command=self._show_screenshot_gallery)
+        device_menu.add_command(label="Take Screenshot", command=self._take_screenshot, icon="camera")
+        device_menu.add_command(label="Screenshot Gallery...", command=self._show_screenshot_gallery, icon="images")
         device_menu.add_separator()
-        device_menu.add_command(label="Connect Wirelessly...", command=self._show_connect_wireless_dialog)
-        device_menu.add_command(label="Wireless Mirror...", command=self._wireless_mirror)
-        device_menu.add_command(label="Disconnect Wireless Device", command=self._disconnect_wireless_device)
+        device_menu.add_command(label="Connect Wirelessly...", command=self._show_connect_wireless_dialog, icon="wifi")
+        device_menu.add_command(label="Wireless Mirror...", command=self._wireless_mirror, icon="cast")
+        device_menu.add_command(label="Disconnect Wireless Device", command=self._disconnect_wireless_device, icon="wifi-off")
         device_menu.add_separator()
-        device_menu.add_command(label="Reboot", command=lambda: self._power_action('reboot'))
-        device_menu.add_command(label="Reboot to Recovery", command=lambda: self._power_action('recovery'))
-        device_menu.add_command(label="Flash Recovery Image...", command=self._flash_recovery_image)
-        device_menu.add_command(label="Reboot to Fastboot (Bootloader)", command=lambda: self._power_action('bootloader'))
-        device_menu.add_command(label="Reboot from Fastboot to Android", command=self._fastboot_reboot)
+        device_menu.add_command(label="Reboot", command=lambda: self._power_action('reboot'), icon="rotate-cw")
+        device_menu.add_command(label="Reboot to Recovery", command=lambda: self._power_action('recovery'), icon="wrench")
+        device_menu.add_command(label="Flash Recovery Image...", command=self._flash_recovery_image, icon="zap")
+        device_menu.add_command(label="Reboot to Fastboot (Bootloader)", command=lambda: self._power_action('bootloader'), icon="cpu")
+        device_menu.add_command(label="Reboot from Fastboot to Android", command=self._fastboot_reboot, icon="smartphone")
         self.fastboot_reboot_menu_index = device_menu.index('end')
         device_menu.entryconfig(self.fastboot_reboot_menu_index, state=tk.DISABLED)
-        device_menu.add_command(label="Reboot from Fastboot to Recovery", command=self._fastboot_reboot_recovery)
+        device_menu.add_command(label="Reboot from Fastboot to Recovery", command=self._fastboot_reboot_recovery, icon="wrench")
         self.fastboot_recovery_menu_index = device_menu.index('end')
         device_menu.entryconfig(self.fastboot_recovery_menu_index, state=tk.DISABLED)
-        device_menu.add_command(label="Reboot from Recovery to Android", command=self._recovery_reboot)
+        device_menu.add_command(label="Reboot from Recovery to Android", command=self._recovery_reboot, icon="smartphone")
         self.recovery_reboot_menu_index = device_menu.index('end')
         device_menu.entryconfig(self.recovery_reboot_menu_index, state=tk.DISABLED)
-        device_menu.add_command(label="Apply Update From File...", command=self._apply_update_from_file)
+        device_menu.add_command(label="Apply Update From File...", command=self._apply_update_from_file, icon="package-plus")
         self.fastboot_flash_menu_index = device_menu.index('end')
-        device_menu.add_command(label="Shut Down", command=lambda: self._power_action('shutdown'))
+        device_menu.add_command(label="Shut Down", command=lambda: self._power_action('shutdown'), icon="power")
         device_menu.add_separator()
-        device_menu.add_command(label="Check Root Access", command=self._check_root_access)
-        device_menu.add_command(label="Reconnect ADB", command=self._reconnect_adb)
+        device_menu.add_command(label="Check Root Access", command=self._check_root_access, icon="shield-check")
+        device_menu.add_command(label="Reconnect ADB", command=self._reconnect_adb, icon="plug")
         device_menu.add_separator()
-        device_menu.add_command(label="Backup to archive...", command=self._backup_to_archive)
-        device_menu.add_command(label="Restore from backup...", command=self._restore_from_backup)
+        device_menu.add_command(label="Backup to archive...", command=self._backup_to_archive, icon="archive")
+        device_menu.add_command(label="Restore from backup...", command=self._restore_from_backup, icon="archive-restore")
         device_menu.add_separator()
-        device_menu.add_command(label="Generate LLM Report", command=self._generate_llm_report)
-        device_menu.add_command(label="Collect Bug Report...", command=self._collect_bugreport)
-        device_menu.add_command(label="Crash & ANR Browser...", command=self._show_dropbox_browser)
+        device_menu.add_command(label="Generate LLM Report", command=self._generate_llm_report, icon="sparkles")
+        device_menu.add_command(label="Collect Bug Report...", command=self._collect_bugreport, icon="bug")
+        device_menu.add_command(label="Crash & ANR Browser...", command=self._show_dropbox_browser, icon="alert-triangle")
 
-        tools_menu = _add_menubar_menu("Tools")
-        tools_menu.add_command(label="Take Screenshot", command=self._take_screenshot)
-        tools_menu.add_command(label="Record Screen...", command=self._record_screen)
+        tools_menu = _add_menubar_menu("Tools", icon="wrench")
+        tools_menu.add_command(label="Take Screenshot", command=self._take_screenshot, icon="camera")
+        tools_menu.add_command(label="Record Screen...", command=self._record_screen, icon="video")
         tools_menu.add_separator()
-        tools_menu.add_command(label="Port Forwarding...", command=self._show_forward_dialog)
-        tools_menu.add_command(label="Device Profiles...", command=self._show_device_profiles)
-        tools_menu.add_command(label="Macros...", command=self._show_macro_dialog)
-        tools_menu.add_command(label="Toggle Macro Recording", command=self._toggle_macro_recording)
+        tools_menu.add_command(label="Port Forwarding...", command=self._show_forward_dialog, icon="arrow-left-right")
+        tools_menu.add_command(label="Device Profiles...", command=self._show_device_profiles, icon="sliders-horizontal")
+        tools_menu.add_command(label="Macros...", command=self._show_macro_dialog, icon="workflow")
+        tools_menu.add_command(label="Toggle Macro Recording", command=self._toggle_macro_recording, icon="circle-dot")
 
-        view_menu = _add_menubar_menu("View")
+        view_menu = _add_menubar_menu("View", icon="layout-grid")
 
         apps_view_menu = _new_menu(view_menu)
-        view_menu.add_cascade(label="Applications", menu=apps_view_menu)
+        view_menu.add_cascade(label="Applications", menu=apps_view_menu, icon="blocks")
         apps_view_menu.add_radiobutton(label="Grid View", variable=self.app_view_mode_var,
-                                       value="grid", command=self._switch_app_view_mode)
+                                       value="grid", command=self._switch_app_view_mode, icon="layout-grid")
         apps_view_menu.add_radiobutton(label="List View", variable=self.app_view_mode_var,
-                                       value="list", command=self._switch_app_view_mode)
+                                       value="list", command=self._switch_app_view_mode, icon="list")
 
         files_view_menu = _new_menu(view_menu)
-        view_menu.add_cascade(label="Files", menu=files_view_menu)
+        view_menu.add_cascade(label="Files", menu=files_view_menu, icon="folder")
         files_view_menu.add_radiobutton(label="Grid View", variable=self.file_view_mode_var,
-                                        value="grid", command=self._switch_file_view_mode)
+                                        value="grid", command=self._switch_file_view_mode, icon="layout-grid")
         files_view_menu.add_radiobutton(label="List View", variable=self.file_view_mode_var,
-                                        value="list", command=self._switch_file_view_mode)
+                                        value="list", command=self._switch_file_view_mode, icon="list")
 
-        help_menu = _add_menubar_menu("Help")
+        help_menu = _add_menubar_menu("Help", icon="circle-help")
         help_menu.add_command(label="Command Palette (Ctrl+K)",
-                              command=self._show_command_palette)
-        help_menu.add_command(label="About", command=self._show_about)
+                              command=self._show_command_palette, icon="command")
+        help_menu.add_command(label="About", command=self._show_about, icon="info")
 
         self._menubar_menus = [
             ("File", file_menu),
